@@ -30,8 +30,10 @@ server or session data.
   failure (or “no errors yet”) and opens the full, shareable list.
 - **Working** — sessions with a run in flight, plus the latest line the agent wrote.
 - **Recent** — the last few sessions, with a cleaned preview of the newest message.
-- **Reply** — dictation or scribble, with quick replies ("Continue", "Looks good",
-  "Try again"), delivered to the session's prompt endpoint.
+- **Reply** — the button is split: **Quick** opens the reply sheet with the quick
+  replies ("Continue", "Looks good", "Try again"), a dictation row and the
+  sketch pad; **Dictate** goes straight to the system input (dictation, scribble
+  or keyboard) and sends what you say to the session's prompt endpoint.
 - **Sketch** — draw with a finger in the reply sheet and send it as a PNG; the
   Watch has no camera or photo picker, so a sketch is the one image it can make
   on its own.

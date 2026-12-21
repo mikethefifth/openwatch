@@ -108,14 +108,30 @@ struct SessionDetailView: View {
 
   private var actions: some View {
     VStack(spacing: 7) {
-      // anchor for the capture scroll
-      Button { showReply = true } label: {
-        HStack(spacing: 5) {
-          Image(systemName: "mic.fill").font(.system(size: 12))
-          Text("Reply").font(OC.meta(12))
+      // Two halves: the sheet with the quick replies, and straight to the
+      // system dictation sheet (mic, scribble or keyboard).
+      HStack(spacing: 6) {
+        Button { showReply = true } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "bolt.fill").font(.system(size: 11))
+            Text("Quick").font(OC.meta(12))
+          }
         }
+        .buttonStyle(OCOutlineButtonStyle(tint: OC.accent, verticalPadding: 24))
+
+        TextFieldLink(prompt: Text("Say something"), label: {
+          HStack(spacing: 4) {
+            Image(systemName: "mic.fill").font(.system(size: 12))
+            Text("Dictate").font(OC.meta(12))
+          }
+          .frame(maxWidth: .infinity)
+        }, onSubmit: { text in
+          Task { await sendDictated(text) }
+        })
+        .buttonStyle(OCOutlineButtonStyle(tint: OC.accent, verticalPadding: 24))
       }
-      .buttonStyle(OCOutlineButtonStyle(tint: OC.accent, verticalPadding: 24))
+      // anchor for the capture scroll
+      .id("actions")
 
       if snapshot.state == .working {
         Button { Task { await model.stop(snapshot.session) } } label: {
@@ -128,6 +144,12 @@ struct SessionDetailView: View {
       }
     }
     .id("actions")
+  }
+
+  private func sendDictated(_ text: String) async {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    _ = await model.send(trimmed, to: snapshot.session)
   }
 
   private var header: some View {
