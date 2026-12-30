@@ -82,11 +82,29 @@ enum VercelUsageError: LocalizedError {
 enum VercelUsageClient {
   static let creditsURL = URL(string: "https://ai-gateway.vercel.sh/v1/credits")!
 
-  static func fetch(apiKey: String) async throws -> VercelUsage {
-    var request = URLRequest(url: creditsURL)
+  /// An AI Gateway key infers its team; a Vercel OAuth access token has to
+  /// name the team in the query string.
+  static func fetch(credential: VercelCredential) async throws -> VercelUsage {
+    switch credential.kind {
+    case .apiKey:
+      guard let key = credential.apiKey, !key.isEmpty else { throw VercelUsageError.malformed }
+      return try await fetch(token: key, teamID: nil)
+    case .oauth:
+      guard let token = credential.accessToken, !token.isEmpty,
+            let teamID = credential.teamID, !teamID.isEmpty else { throw VercelUsageError.malformed }
+      return try await fetch(token: token, teamID: teamID)
+    }
+  }
+
+  static func fetch(token: String, teamID: String?) async throws -> VercelUsage {
+    var components = URLComponents(url: creditsURL, resolvingAgainstBaseURL: false)!
+    if let teamID, !teamID.isEmpty {
+      components.queryItems = [URLQueryItem(name: "teamId", value: teamID)]
+    }
+    var request = URLRequest(url: components.url ?? creditsURL)
     request.httpMethod = "GET"
     request.timeoutInterval = 15
-    request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, response) = try await URLSession.shared.data(for: request)
     guard let http = response as? HTTPURLResponse else { throw VercelUsageError.malformed }
@@ -157,54 +175,5 @@ enum VercelUsageStore {
 
   static func clear() {
     defaults?.removeObject(forKey: key)
-  }
-}
-
-/// The AI Gateway API key lives in the Keychain, never in the shared app-group
-/// defaults the widgets read.
-enum VercelKeyStore {
-  private static let service = "com.freddymurrays.ocwatch.vercel"
-  private static let account = "ai-gateway-key"
-
-  static func load() -> String? {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-      kSecReturnData as String: true,
-      kSecMatchLimit as String: kSecMatchLimitOne,
-    ]
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-          let data = item as? Data,
-          let token = String(data: data, encoding: .utf8),
-          !token.isEmpty else { return nil }
-    return token
-  }
-
-  @discardableResult
-  static func save(_ key: String) -> Bool {
-    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return false }
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-    let attributes: [String: Any] = [kSecValueData as String: Data(trimmed.utf8)]
-    if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecSuccess { return true }
-    var insert = query
-    insert[kSecValueData as String] = Data(trimmed.utf8)
-    insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-    return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
-  }
-
-  static func clear() {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-    SecItemDelete(query as CFDictionary)
   }
 }

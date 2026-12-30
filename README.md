@@ -152,7 +152,8 @@ opens one directly.
 | `WatchWidgets/` | WidgetKit complication + Smart Stack extension (cache-only) |
 | `App/WatchLogView.swift` | iPhone review/share/clear for Watch failures |
 | `project.yml` | XcodeGen project (targets: Watch app, Watch widgets, iPhone app, iPhone widgets — all embedded in the iPhone app) |
-| `PhoneShared/` | Design tokens, the phone glance, Vercel usage client and Live Activity attributes (iPhone + iPhone widgets) |
+| `PhoneShared/` | Design tokens, the phone glance, Vercel usage/OAuth client and Live Activity attributes (iPhone + iPhone widgets) |
+| `docs/vercel-token-pass.md` | Token Pass usage: `/v1/credits` fields, Sign in with Vercel app + PKCE flow, API-key fallback |
 | `PhoneWidgets/` | iPhone Home/Lock Screen widgets and the sessions Live Activity |
 
 ### Type

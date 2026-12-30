@@ -39,6 +39,9 @@ final class PhoneModel {
   var usageBusy = false
   var usageError: String?
   var usageKeyDraft = ""
+  var signInBusy = false
+  var pendingOAuth: VercelCredential?
+  var oauthTeams: [VercelTeam] = []
   var liveActivityEnabled: Bool = UserDefaults.standard.object(forKey: "phone.liveActivity.enabled") as? Bool ?? true
 
   let sync = WatchSync()
@@ -372,30 +375,82 @@ final class PhoneModel {
     }
   }
 
-  var hasUsageKey: Bool { VercelKeyStore.load() != nil }
+  /// True when any credential (Vercel sign-in or API key) is stored.
+  var hasUsageKey: Bool { VercelCredentialStore.load() != nil }
+
+  var usageAccount: String? { VercelCredentialStore.load()?.accountLabel }
+
+  var usageIsOAuth: Bool { VercelCredentialStore.load()?.kind == .oauth }
 
   func saveUsageKey() async {
     let key = usageKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !key.isEmpty else { return }
-    guard VercelKeyStore.save(key) else {
-      usageError = "Couldn’t save the key to the Keychain"
-      return
-    }
+    VercelCredentialStore.save(.apiKey(key))
     usageKeyDraft = ""
     await refreshUsage()
   }
 
+  /// Sign in with Vercel (PKCE, loopback callback). Adopts the team straight
+  /// away when the account belongs to one; otherwise shows a team picker.
+  func signInWithVercel() async {
+    guard !signInBusy else { return }
+    signInBusy = true
+    usageError = nil
+    pendingOAuth = nil
+    oauthTeams = []
+    defer { signInBusy = false }
+    do {
+      let result = try await VercelSignIn.run()
+      if result.teams.count == 1, let team = result.teams.first {
+        try await adoptOAuth(result.credential, team: team)
+      } else if result.teams.isEmpty {
+        throw VercelOAuthError.message("No Vercel team is available for this account.")
+      } else {
+        pendingOAuth = result.credential
+        oauthTeams = result.teams
+      }
+    } catch {
+      usageError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  func chooseTeam(_ team: VercelTeam) async {
+    guard let pendingOAuth, !signInBusy else { return }
+    signInBusy = true
+    usageError = nil
+    defer { signInBusy = false }
+    do {
+      try await adoptOAuth(pendingOAuth, team: team)
+    } catch {
+      usageError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  private func adoptOAuth(_ credential: VercelCredential, team: VercelTeam) async throws {
+    var adopted = credential
+    adopted.teamID = team.id
+    adopted.teamName = team.displayName
+    VercelCredentialStore.save(adopted)
+    pendingOAuth = nil
+    oauthTeams = []
+    await refreshUsage()
+  }
+
   func clearUsageKey() {
-    VercelKeyStore.clear()
+    VercelCredentialStore.clear()
     VercelUsageStore.clear()
     usage = nil
     usageError = nil
+    pendingOAuth = nil
+    oauthTeams = []
     lastUsageFetch = nil
     WidgetCenter.shared.reloadAllTimelines()
   }
 
+  /// Reads `/v1/credits` with whichever credential is stored. A Vercel OAuth
+  /// token is refreshed when it is about to expire or the endpoint answers 401.
   func refreshUsage() async {
-    guard let key = VercelKeyStore.load() else {
+    guard var credential = VercelCredentialStore.load() else {
       usage = nil
       return
     }
@@ -404,10 +459,27 @@ final class PhoneModel {
     usageError = nil
     defer { usageBusy = false }
     do {
-      let fresh = try await VercelUsageClient.fetch(apiKey: key)
+      if credential.kind == .oauth, credential.isExpired {
+        credential = try await VercelOAuth.refresh(credential)
+        VercelCredentialStore.save(credential)
+      }
+      let fresh: VercelUsage
+      do {
+        fresh = try await VercelUsageClient.fetch(credential: credential)
+      } catch VercelUsageError.badStatus(401) where credential.kind == .oauth {
+        credential = try await VercelOAuth.refresh(credential)
+        VercelCredentialStore.save(credential)
+        fresh = try await VercelUsageClient.fetch(credential: credential)
+      }
       usage = fresh
       lastUsageFetch = Date()
       VercelUsageStore.save(fresh)
+      WidgetCenter.shared.reloadAllTimelines()
+    } catch VercelOAuthError.reauthRequired {
+      VercelCredentialStore.clear()
+      VercelUsageStore.clear()
+      usage = nil
+      usageError = "Your Vercel session expired. Sign in again."
       WidgetCenter.shared.reloadAllTimelines()
     } catch {
       usageError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

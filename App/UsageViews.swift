@@ -31,7 +31,7 @@ struct VercelUsageCard: View {
         Text("VERCEL TOKEN PASS").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
         Spacer()
         if model.hasUsageKey || model.usage != nil {
-          Button("Disconnect", role: .destructive) { model.clearUsageKey() }
+          Button(model.usageIsOAuth ? "Sign out" : "Disconnect", role: .destructive) { model.clearUsageKey() }
             .font(OCPhone.body(12, weight: .medium))
             .foregroundStyle(OCPhone.danger)
         }
@@ -39,19 +39,48 @@ struct VercelUsageCard: View {
 
       if model.hasUsageKey || model.usage != nil {
         connectedBody
+      } else if !model.oauthTeams.isEmpty {
+        teamPicker
       } else {
-        keyForm
+        connectForm
       }
     }
     .phoneCard()
   }
 
-  private var keyForm: some View {
+  private var connectForm: some View {
     VStack(alignment: .leading, spacing: OWSpace.md) {
-      Text("Paste a Vercel AI Gateway API key to see your Token Pass 5-hour window and monthly allowance here, on your widgets and on the Lock Screen. The key is stored in the Keychain.")
+      Text("Sign in with your Vercel account to see Token Pass usage here, on your widgets and on the Lock Screen. Tokens stay in the Keychain; no password ever reaches the app.")
         .font(OCPhone.body(13))
         .foregroundStyle(OCPhone.weak)
         .fixedSize(horizontal: false, vertical: true)
+
+      Button {
+        Task { await model.signInWithVercel() }
+      } label: {
+        HStack(spacing: OWSpace.sm) {
+          if model.signInBusy {
+            ProgressView().controlSize(.small)
+          } else {
+            Image(systemName: "bolt.fill")
+          }
+          Text(model.signInBusy ? "Waiting for Vercel…" : "Sign in with Vercel")
+        }
+        .font(OCPhone.body(15, weight: .semibold))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, OWSpace.xs)
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(OCPhone.accent)
+      .foregroundStyle(.black)
+      .disabled(model.signInBusy)
+
+      HStack(spacing: OWSpace.sm) {
+        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+        Text("OR USE AN API KEY").font(OCPhone.mono(10)).tracking(1.2).foregroundStyle(OCPhone.dim).fixedSize()
+        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+      }
+
       SecureField("AI Gateway API key", text: $model.usageKeyDraft)
         .font(OCPhone.mono(13, weight: .regular))
         .textInputAutocapitalization(.never)
@@ -59,28 +88,83 @@ struct VercelUsageCard: View {
         .padding(OWSpace.md)
         .background(RoundedRectangle(cornerRadius: OWRadius.md, style: .continuous).fill(Color.black.opacity(0.35)))
         .overlay(RoundedRectangle(cornerRadius: OWRadius.md, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+
       Button {
         Task { await model.saveUsageKey() }
       } label: {
         HStack(spacing: OWSpace.sm) {
           if model.usageBusy { ProgressView().controlSize(.small) }
-          Text(model.usageBusy ? "Checking…" : "Connect")
+          Text("Use API key")
         }
-        .font(OCPhone.body(15, weight: .semibold))
-        .frame(maxWidth: .infinity)
+        .font(OCPhone.body(13, weight: .medium))
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.bordered)
       .tint(OCPhone.accent)
-      .foregroundStyle(.black)
-      .disabled(model.usageBusy || model.usageKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      .disabled(model.usageBusy || model.signInBusy || model.usageKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
       if let error = model.usageError {
-        Text(error).font(OCPhone.body(12)).foregroundStyle(OCPhone.danger)
+        Text(error)
+          .font(OCPhone.body(12))
+          .foregroundStyle(OCPhone.danger)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private var teamPicker: some View {
+    VStack(alignment: .leading, spacing: OWSpace.sm) {
+      Text("CHOOSE A TEAM").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.weak)
+      Text("Token Pass is shared across a team. Pick the one to show.")
+        .font(OCPhone.body(13))
+        .foregroundStyle(OCPhone.weak)
+        .fixedSize(horizontal: false, vertical: true)
+      ForEach(model.oauthTeams) { team in
+        Button {
+          Task { await model.chooseTeam(team) }
+        } label: {
+          HStack(spacing: OWSpace.sm) {
+            VStack(alignment: .leading, spacing: 0) {
+              Text(team.displayName).font(OCPhone.body(15, weight: .semibold)).foregroundStyle(OCPhone.text)
+              if let slug = team.slug {
+                Text(slug).font(OCPhone.mono(11, weight: .regular)).foregroundStyle(OCPhone.dim)
+              }
+            }
+            Spacer()
+            if model.signInBusy {
+              ProgressView().controlSize(.small)
+            } else {
+              Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(OCPhone.dim)
+            }
+          }
+          .padding(OWSpace.md)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(RoundedRectangle(cornerRadius: OWRadius.md, style: .continuous).fill(Color.white.opacity(0.05)))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.signInBusy)
+      }
+      if let error = model.usageError {
+        Text(error)
+          .font(OCPhone.body(12))
+          .foregroundStyle(OCPhone.danger)
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
   }
 
   @ViewBuilder
   private var connectedBody: some View {
+    if let account = model.usageAccount {
+      HStack(spacing: OWSpace.xs) {
+        Image(systemName: model.usageIsOAuth ? "person.badge.key.fill" : "key.fill")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(OCPhone.accent)
+        Text(account)
+          .font(OCPhone.body(12, weight: .medium))
+          .foregroundStyle(OCPhone.weak)
+          .lineLimit(1)
+      }
+    }
     if let usage = model.usage {
       if let window = usage.window {
         meter(
