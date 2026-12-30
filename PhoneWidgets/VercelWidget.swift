@@ -35,11 +35,48 @@ struct VercelWidget: Widget {
   }
 }
 
+/// Two concentric activity-style rings: outer = monthly allowance used,
+/// inner = 5-hour window used. Token Pass Plus has no window, so only the
+/// monthly ring is drawn.
+struct TokenPassRings: View {
+  var monthly: Double?
+  var window: Double?
+  var lineWidth: CGFloat = 8
+  var gap: CGFloat = 3
+
+  var body: some View {
+    ZStack {
+      if let monthly {
+        ring(monthly, inset: 0, color: OWColor.meter(monthly))
+      }
+      if let window {
+        ring(window, inset: lineWidth + gap, color: OWColor.meter(window).opacity(0.88))
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  private func ring(_ fraction: Double, inset: CGFloat, color: Color) -> some View {
+    let clamped = min(1, max(0, fraction))
+    return ZStack {
+      Circle().stroke(OWColor.track, lineWidth: lineWidth)
+      Circle()
+        .trim(from: 0, to: max(clamped, 0.03))
+        .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+        .rotationEffect(.degrees(-90))
+    }
+    .padding(inset + lineWidth / 2)
+  }
+}
+
 struct UsageWidgetView: View {
   @Environment(\.widgetFamily) private var family
   let entry: UsageEntry
 
   private var usage: VercelUsage? { entry.usage }
+  private var monthlyFraction: Double? { usage?.passFraction }
+  private var windowFraction: Double? { usage?.window?.fractionUsed }
+  private var primaryFraction: Double? { windowFraction ?? monthlyFraction }
 
   var body: some View {
     Group {
@@ -56,10 +93,6 @@ struct UsageWidgetView: View {
         small
       }
     }
-  }
-
-  private var primaryFraction: Double? {
-    usage?.window?.fractionUsed ?? usage?.passFraction
   }
 
   private static func percent(_ value: Double) -> String {
@@ -86,36 +119,35 @@ struct UsageWidgetView: View {
       header
       if let usage {
         Spacer(minLength: 0)
-        if let window = usage.window {
-          hero(window.fractionUsed)
-          Text("of 5-hour window")
-            .font(OWType.text(.footnote, .medium))
-            .foregroundStyle(OWColor.textSecondary)
-          bar(window.fractionUsed)
-          Text("\(UsageWidgetView.money(window.usedUSD)) of \(UsageWidgetView.money(window.limitUSD)) · \(UsageWidgetView.resetText(window.resetsAt, now: entry.date))")
-            .font(OWType.text(.caption))
-            .foregroundStyle(OWColor.textSecondary)
-            .lineLimit(2)
-          Spacer(minLength: 0)
-          monthlyLine(usage)
-        } else if let fraction = usage.passFraction, let grant = usage.monthlyGrantUSD, let remaining = usage.passRemainingUSD {
-          hero(fraction)
-          Text("of monthly allowance")
-            .font(OWType.text(.footnote, .medium))
-            .foregroundStyle(OWColor.textSecondary)
-          bar(fraction)
-          Text("\(UsageWidgetView.money(remaining)) left of \(UsageWidgetView.money(grant)) · \(UsageWidgetView.resetText(usage.passResetsAt, now: entry.date))")
-            .font(OWType.text(.caption))
-            .foregroundStyle(OWColor.textSecondary)
-            .lineLimit(2)
-        } else {
-          Text(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")
-            .font(OWType.rounded(.display, .bold))
-            .foregroundStyle(OWColor.textPrimary)
-          Text("AI Gateway credits")
-            .font(OWType.text(.footnote, .medium))
-            .foregroundStyle(OWColor.textSecondary)
+        HStack(alignment: .center, spacing: OWSpace.md) {
+          TokenPassRings(monthly: monthlyFraction, window: windowFraction, lineWidth: 8, gap: 3)
+            .frame(width: 92, height: 92)
+            .overlay { ringCenter }
+          VStack(alignment: .leading, spacing: OWSpace.sm) {
+            if windowFraction != nil {
+              legendRow("MONTHLY", monthlyFraction)
+              legendRow("5-HOUR", windowFraction)
+            } else if let monthly = monthlyFraction {
+              legendRow("MONTHLY", monthly)
+            } else if let balance = usage.balanceUSD {
+              Text(UsageWidgetView.money(balance))
+                .font(OWType.rounded(.title, .bold))
+                .foregroundStyle(OWColor.textPrimary)
+              Text("AI Gateway credits")
+                .font(OWType.text(.caption))
+                .foregroundStyle(OWColor.textSecondary)
+                .lineLimit(2)
+            }
+            if let footnote = compactFootnote(usage) {
+              Text(footnote)
+                .font(OWType.text(.caption))
+                .foregroundStyle(OWColor.textSecondary)
+                .lineLimit(2)
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
+        Spacer(minLength: 0)
       } else {
         Spacer(minLength: 0)
         Text("Token Pass")
@@ -131,6 +163,68 @@ struct UsageWidgetView: View {
     .accessibilityElement(children: .combine)
   }
 
+  @ViewBuilder
+  private var ringCenter: some View {
+    if let window = windowFraction {
+      VStack(spacing: 0) {
+        Text(UsageWidgetView.percent(window))
+          .font(OWType.rounded(.title, .bold))
+          .foregroundStyle(OWColor.textPrimary)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        Text("5h")
+          .font(OWType.text(.caption, .semibold))
+          .foregroundStyle(OWColor.textSecondary)
+      }
+      .padding(OWSpace.lg)
+    } else if let monthly = monthlyFraction {
+      VStack(spacing: 0) {
+        Text(UsageWidgetView.percent(monthly))
+          .font(OWType.rounded(.title, .bold))
+          .foregroundStyle(OWColor.textPrimary)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        Text("mo")
+          .font(OWType.text(.caption, .semibold))
+          .foregroundStyle(OWColor.textSecondary)
+      }
+      .padding(OWSpace.lg)
+    } else {
+      Image(systemName: "bolt.fill")
+        .font(.system(size: 20, weight: .bold))
+        .foregroundStyle(OWColor.accent)
+    }
+  }
+
+  private func legendRow(_ label: String, _ fraction: Double?) -> some View {
+    HStack(spacing: OWSpace.xs) {
+      Circle()
+        .fill(fraction.map(OWColor.meter) ?? OWColor.track)
+        .frame(width: OWSpace.sm, height: OWSpace.sm)
+      Text(label)
+        .font(OWType.label)
+        .tracking(OWType.labelTracking)
+        .foregroundStyle(OWColor.textSecondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+      Spacer(minLength: 2)
+      Text(fraction.map(UsageWidgetView.percent) ?? "—")
+        .font(OWType.rounded(.footnote, .bold))
+        .foregroundStyle(fraction.map(OWColor.meter) ?? OWColor.textSecondary)
+        .lineLimit(1)
+    }
+  }
+
+  private func compactFootnote(_ usage: VercelUsage) -> String? {
+    if let window = usage.window {
+      return "\(UsageWidgetView.money(window.usedUSD)) of \(UsageWidgetView.money(window.limitUSD)) · \(UsageWidgetView.resetText(window.resetsAt, now: entry.date))"
+    }
+    if let remaining = usage.passRemainingUSD {
+      return "\(UsageWidgetView.money(remaining)) left · \(UsageWidgetView.resetText(usage.passResetsAt, now: entry.date))"
+    }
+    return nil
+  }
+
   private var medium: some View {
     VStack(alignment: .leading, spacing: OWSpace.sm) {
       HStack {
@@ -143,21 +237,36 @@ struct UsageWidgetView: View {
         }
       }
       if let usage {
-        HStack(alignment: .top, spacing: OWSpace.lg) {
-          gauge(
-            title: usage.window == nil ? "MONTHLY ALLOWANCE" : "5-HOUR WINDOW",
-            fraction: usage.window?.fractionUsed ?? usage.passFraction,
-            detail: windowDetail(usage),
-            footnote: usage.window == nil
-              ? UsageWidgetView.resetText(usage.passResetsAt, now: entry.date)
-              : "monthly \(UsageWidgetView.money(usage.passRemainingUSD ?? 0)) left"
-          )
-          gauge(
-            title: "MONTHLY ALLOWANCE",
-            fraction: usage.passFraction,
-            detail: monthlyDetail(usage),
-            footnote: usage.passResetsAt.map { UsageWidgetView.resetText($0, now: entry.date) } ?? "AI Gateway credits \(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")"
-          )
+        HStack(alignment: .center, spacing: OWSpace.lg) {
+          TokenPassRings(monthly: monthlyFraction, window: windowFraction, lineWidth: 10, gap: 4)
+            .frame(width: 104, height: 104)
+            .overlay { mediumRingCenter(usage) }
+          VStack(alignment: .leading, spacing: OWSpace.sm) {
+            if let window = usage.window {
+              detailBlock(
+                title: "5-HOUR WINDOW",
+                fraction: window.fractionUsed,
+                detail: "\(UsageWidgetView.money(window.usedUSD)) of \(UsageWidgetView.money(window.limitUSD)) used",
+                footnote: UsageWidgetView.resetText(window.resetsAt, now: entry.date)
+              )
+            }
+            if usage.hasPass {
+              detailBlock(
+                title: "MONTHLY ALLOWANCE",
+                fraction: usage.passFraction,
+                detail: monthlyDetail(usage),
+                footnote: usage.passResetsAt.map { UsageWidgetView.resetText($0, now: entry.date) } ?? "monthly allowance"
+              )
+            } else if let balance = usage.balanceUSD {
+              detailBlock(
+                title: "AI GATEWAY CREDITS",
+                fraction: nil,
+                detail: UsageWidgetView.money(balance),
+                footnote: "Token Pass is not active on this team"
+              )
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
         Spacer(minLength: 0)
       } else {
@@ -172,43 +281,71 @@ struct UsageWidgetView: View {
     .accessibilityElement(children: .combine)
   }
 
-  private func hero(_ fraction: Double) -> some View {
-    Text(UsageWidgetView.percent(fraction))
-      .font(OWType.rounded(.display, .bold))
-      .foregroundStyle(OWColor.meter(fraction))
+  @ViewBuilder
+  private func mediumRingCenter(_ usage: VercelUsage) -> some View {
+    if let window = windowFraction {
+      VStack(spacing: 0) {
+        Text(UsageWidgetView.percent(window))
+          .font(OWType.rounded(.metric, .bold))
+          .foregroundStyle(OWColor.textPrimary)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        Text("5-HOUR")
+          .font(OWType.label)
+          .tracking(OWType.labelTracking)
+          .foregroundStyle(OWColor.textSecondary)
+      }
+      .padding(OWSpace.xl)
+    } else if let monthly = monthlyFraction {
+      VStack(spacing: 0) {
+        Text(UsageWidgetView.percent(monthly))
+          .font(OWType.rounded(.metric, .bold))
+          .foregroundStyle(OWColor.textPrimary)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        Text("MONTHLY")
+          .font(OWType.label)
+          .tracking(OWType.labelTracking)
+          .foregroundStyle(OWColor.textSecondary)
+      }
+      .padding(OWSpace.xl)
+    } else {
+      Image(systemName: "bolt.fill")
+        .font(.system(size: 24, weight: .bold))
+        .foregroundStyle(OWColor.accent)
+    }
   }
 
-  private func gauge(title: String, fraction: Double?, detail: String, footnote: String) -> some View {
-    VStack(alignment: .leading, spacing: OWSpace.xs) {
-      Text(title)
-        .font(OWType.label)
-        .tracking(OWType.labelTracking)
-        .foregroundStyle(OWColor.textTertiary)
-        .lineLimit(1)
-      Text(fraction.map(UsageWidgetView.percent) ?? "—")
-        .font(OWType.rounded(.metric, .bold))
-        .foregroundStyle(OWColor.meter(fraction ?? 0))
-      bar(fraction ?? 0)
-      Text(detail)
-        .font(OWType.text(.caption, .medium))
-        .foregroundStyle(OWColor.textPrimary)
-        .lineLimit(1)
+  private func detailBlock(title: String, fraction: Double?, detail: String, footnote: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: OWSpace.xs) {
+        Circle()
+          .fill(fraction.map(OWColor.meter) ?? OWColor.textTertiary)
+          .frame(width: OWSpace.sm, height: OWSpace.sm)
+        Text(title)
+          .font(OWType.label)
+          .tracking(OWType.labelTracking)
+          .foregroundStyle(OWColor.textTertiary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
+      }
+      HStack(alignment: .firstTextBaseline, spacing: OWSpace.xs) {
+        if let fraction {
+          Text(UsageWidgetView.percent(fraction))
+            .font(OWType.rounded(.body, .bold))
+            .foregroundStyle(OWColor.meter(fraction))
+        }
+        Text(detail)
+          .font(OWType.text(.caption, .medium))
+          .foregroundStyle(OWColor.textPrimary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+      }
       Text(footnote)
         .font(OWType.text(.caption))
         .foregroundStyle(OWColor.textSecondary)
         .lineLimit(1)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  private func windowDetail(_ usage: VercelUsage) -> String {
-    if let window = usage.window {
-      return "\(UsageWidgetView.money(window.usedUSD)) of \(UsageWidgetView.money(window.limitUSD)) used"
-    }
-    if let used = usage.passUsedUSD, let grant = usage.monthlyGrantUSD {
-      return "\(UsageWidgetView.money(used)) of \(UsageWidgetView.money(grant)) used"
-    }
-    return usage.hasPass ? "Token Pass active" : "No Token Pass"
   }
 
   private func monthlyDetail(_ usage: VercelUsage) -> String {
@@ -216,13 +353,6 @@ struct UsageWidgetView: View {
       return usage.balanceUSD.map { "Credits \(UsageWidgetView.money($0))" } ?? "—"
     }
     return "\(UsageWidgetView.money(remaining)) left of \(UsageWidgetView.money(grant))"
-  }
-
-  private func monthlyLine(_ usage: VercelUsage) -> some View {
-    Text(monthlyDetail(usage))
-      .font(OWType.text(.caption, .medium))
-      .foregroundStyle(OWColor.textSecondary)
-      .lineLimit(1)
   }
 
   private var header: some View {
@@ -237,23 +367,14 @@ struct UsageWidgetView: View {
     }
   }
 
-  private func bar(_ fraction: Double) -> some View {
-    GeometryReader { proxy in
-      ZStack(alignment: .leading) {
-        Capsule().fill(OWColor.track)
-        Capsule()
-          .fill(OWColor.meter(fraction))
-          .frame(width: max(OWSpace.xs, proxy.size.width * min(1, max(0, fraction))))
-      }
-    }
-    .frame(height: OWSpace.sm)
-  }
-
   // MARK: Lock screen
 
   private var inline: some View {
-    if let fraction = primaryFraction {
-      return Text("Token Pass \(UsageWidgetView.percent(fraction)) used")
+    if let window = windowFraction, let monthly = monthlyFraction {
+      return Text("Token Pass 5h \(UsageWidgetView.percent(window)) · mo \(UsageWidgetView.percent(monthly))")
+    }
+    if let monthly = monthlyFraction {
+      return Text("Token Pass \(UsageWidgetView.percent(monthly)) of monthly used")
     }
     return Text(usage == nil ? "Token Pass not connected" : "Token Pass")
   }
@@ -261,7 +382,9 @@ struct UsageWidgetView: View {
   private var circular: some View {
     ZStack {
       AccessoryWidgetBackground()
-      if let fraction = primaryFraction {
+      if let window = windowFraction {
+        concentricRings(monthly: monthlyFraction, window: window)
+      } else if let fraction = primaryFraction {
         Gauge(value: min(1, max(0, fraction))) {
           Text("Token Pass")
         } currentValueLabel: {
@@ -275,7 +398,46 @@ struct UsageWidgetView: View {
       }
     }
     .widgetAccentable()
-    .accessibilityLabel(primaryFraction.map { "Token Pass \(UsageWidgetView.percent($0)) used" } ?? "Token Pass not connected")
+    .accessibilityLabel(circularAccessibilityLabel)
+  }
+
+  /// Lock Screen version of the two rings: outer monthly, inner 5-hour.
+  private func concentricRings(monthly: Double?, window: Double) -> some View {
+    ZStack {
+      if let monthly {
+        Circle()
+          .stroke(Color.primary.opacity(0.18), lineWidth: 3.5)
+          .padding(4)
+        Circle()
+          .trim(from: 0, to: max(0.03, min(1, monthly)))
+          .stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+          .rotationEffect(.degrees(-90))
+          .padding(4)
+      }
+      Circle()
+        .stroke(Color.primary.opacity(0.14), lineWidth: 3)
+        .padding(monthly == nil ? 4 : 11)
+      Circle()
+        .trim(from: 0, to: max(0.03, min(1, window)))
+        .stroke(Color.primary.opacity(0.65), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        .rotationEffect(.degrees(-90))
+        .padding(monthly == nil ? 4 : 11)
+      Text(UsageWidgetView.percent(window))
+        .font(OWType.rounded(.caption, .bold))
+        .minimumScaleFactor(0.7)
+        .lineLimit(1)
+        .padding(OWSpace.md)
+    }
+  }
+
+  private var circularAccessibilityLabel: String {
+    if let window = windowFraction, let monthly = monthlyFraction {
+      return "Token Pass: 5-hour window \(UsageWidgetView.percent(window)) used, monthly \(UsageWidgetView.percent(monthly)) used"
+    }
+    if let fraction = primaryFraction {
+      return "Token Pass \(UsageWidgetView.percent(fraction)) used"
+    }
+    return "Token Pass not connected"
   }
 
   private var rectangular: some View {
@@ -292,10 +454,17 @@ struct UsageWidgetView: View {
             .font(OWType.rounded(.footnote, .semibold))
             .lineLimit(1)
         }
-        Text(usage.hasPass ? "monthly \(usage.passRemainingUSD.map(UsageWidgetView.money) ?? "—") left" : "credits \(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")")
-          .font(OWType.text(.caption))
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+        if let monthly = usage.passFraction {
+          Text("mo \(UsageWidgetView.percent(monthly)) · \(usage.passRemainingUSD.map(UsageWidgetView.money) ?? "—") left")
+            .font(OWType.text(.caption))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        } else {
+          Text("credits \(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")")
+            .font(OWType.text(.caption))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
       } else {
         Text("Not connected")
           .font(OWType.rounded(.footnote, .semibold))

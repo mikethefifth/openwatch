@@ -98,6 +98,12 @@ read them.
   - Lock Screen circular: icon + count only
   - Lock Screen rectangular: label, headline, one line
   - inline: one phrase
+- **Token Pass uses two concentric activity rings** (`TokenPassRings`): outer ring
+  = monthly allowance used, inner ring = 5-hour window used, each coloured by
+  `OWColor.meter` at its own thresholds. The centre figure is the tighter
+  cadence (the 5-hour window); Token Pass Plus has no window so it shows one
+  monthly ring. Lock Screen circular draws the same two rings in accent
+  hierarchy; rectangular and inline show both numbers as text.
 - **Content margins** use the system default; in-widget spacing uses `OWSpace`.
 - **Deep links:** every widget should open the thing it describes. (Session
   deep links land once the phone has a session screen.)
