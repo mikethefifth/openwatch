@@ -112,11 +112,21 @@ read them.
 
 - One activity. It starts only when something is working or waiting and ends
   when everything is clear.
-- Lock Screen: wordmark + server, headline count, at most four rows (needs-you
-  first), relative "updated" time.
-- Dynamic Island: compact shows icon + count; expanded adds the top two
-  items; minimal shows the icon only. Do not repeat the server name in compact.
-- Never use colour alone for "needs you" — the icon changes too.
+- **Quiet by default:** no wordmark, no "updated N ago" footer, no icon chips.
+  A status kicker (dot + `NEEDS YOU` / `WORKING` / `ALL CLEAR` / `OFFLINE`),
+  one headline, and the single most important item — plus a one-line
+  "+N more" if there are others. Server name sits quietly top-right in tertiary.
+- Lock Screen: kicker row, `.metric` rounded headline ("2 sessions need you",
+  "1 session working", "All clear"), then the top need (title + request) with
+  "+N more waiting" and a "N still working" footnote, or up to two working
+  items separated by a hairline. No more than two items.
+- Dynamic Island: compact = icon + count (count hidden when all clear);
+  expanded = icon + headline, server name trailing, and one summary item in
+  the bottom region; minimal = icon only.
+- Watch Smart Stack: tinted glyph + headline + one detail line.
+- Colour is state: accent for needs-you, success for working, secondary for
+  clear, and the icon changes with the state too — colour is never the only
+  signal.
 
 ## Accessibility
 
