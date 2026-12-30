@@ -18,9 +18,9 @@ enum OC {
   /// different era; 5 pt keeps the same shape family as the cards.
   static let corner: CGFloat = 5
 
-  static func title(_ size: CGFloat = 15) -> Font { .custom(OpenMonoFont.semibold, size: size) }
-  static func body(_ size: CGFloat = 14) -> Font { .custom(OpenMonoFont.regular, size: size) }
-  static func meta(_ size: CGFloat = 11) -> Font { .custom(OpenMonoFont.medium, size: size) }
+  static func title(_ size: CGFloat = 15) -> Font { .system(size: size, weight: .semibold) }
+  static func body(_ size: CGFloat = 14) -> Font { .system(size: size, weight: .regular) }
+  static func meta(_ size: CGFloat = 11) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
 }
 
 extension View {

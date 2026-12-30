@@ -12,22 +12,29 @@ enum OCPhone {
   static let danger = OWColor.danger
   static let ok = OWColor.success
 
-  /// OpenMono everywhere: headings, body and buttons share one voice.
+  /// Body copy is SF Pro on the system text styles, so every label scales with
+  /// Dynamic Type. Call sites keep passing a size; it is mapped to the nearest
+  /// text style rather than hard-coded.
   static func body(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-    .custom(openMono(weight), size: size)
+    .system(style(for: size), weight: weight)
   }
 
-  static func mono(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-    .custom(openMono(weight), size: size)
+  /// SF Mono for addresses, keys and uppercase section labels.
+  static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
+    .system(style(for: size), design: .monospaced, weight: weight)
   }
 
-  private static func openMono(_ weight: Font.Weight) -> String {
-    switch weight {
-    case .light, .thin, .ultraLight: OpenMonoFont.regular
-    case .medium: OpenMonoFont.medium
-    case .semibold: OpenMonoFont.semibold
-    case .bold, .heavy, .black: OpenMonoFont.bold
-    default: OpenMonoFont.regular
+  private static func style(for size: CGFloat) -> Font.TextStyle {
+    switch size {
+    case ..<12: .caption2
+    case ..<13: .caption
+    case ..<15: .footnote
+    case ..<16: .subheadline
+    case ..<17: .callout
+    case ..<20: .headline
+    case ..<24: .title3
+    case ..<28: .title2
+    default: .title
     }
   }
 }

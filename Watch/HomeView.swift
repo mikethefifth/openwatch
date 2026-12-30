@@ -98,7 +98,7 @@ struct HomeView: View {
       ZStack {
         Circle().fill(OC.accent.opacity(0.16))
         Text(">_")
-          .font(.custom(OpenMonoFont.bold, size: 11))
+          .font(.system(size: 11, weight: .bold, design: .monospaced))
           .foregroundStyle(OC.accent)
       }
       .frame(width: 30, height: 30)

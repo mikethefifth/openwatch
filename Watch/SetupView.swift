@@ -10,7 +10,7 @@ struct SetupView: View {
         ZStack {
           Circle().fill(OC.accent.opacity(0.16)).frame(width: 54, height: 54)
           Text(">_")
-            .font(.custom(OpenMonoFont.bold, size: 19))
+            .font(.system(size: 19, weight: .bold, design: .monospaced))
             .foregroundStyle(OC.accent)
         }
         .padding(.top, 4)

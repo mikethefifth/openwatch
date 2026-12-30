@@ -46,8 +46,8 @@ enum OWColor {
   }
 }
 
-/// Type scale for widgets and Live Activities (system fonts; widgets do not
-/// register OpenMono). Six sizes, no in-between values:
+/// Type scale for widgets and Live Activities (system fonts). Six sizes, with
+/// no in-between values:
 /// display 30 · metric 24 · title 17 · body 15 · footnote 13 · caption 12.
 /// The 10pt monospaced `label` is only for uppercase section headers.
 enum OWType {

@@ -39,8 +39,10 @@ One 4pt scale. Never use 5, 6, 7, 10 or 14 as a gap, padding or inset.
 
 ## Type
 
-Widgets and Live Activities use system fonts (OpenMono is not registered in
-extensions). Six sizes only:
+Everything is set in system type: SF Pro (mapped to system text styles so the
+phone app follows Dynamic Type), SF Rounded for numbers and headlines, SF Mono
+for labels. No fonts are bundled. Widgets and Live Activities use six sizes
+only:
 
 | Role | Size / weight | Use |
 | --- | --- | --- |
@@ -55,9 +57,11 @@ Plus one decorative label: **10pt semibold monospaced, uppercase, 1.2
 tracking** for section headers (`OPENWATCH`, `LIVE ACTIVITY`, `TOKEN PASS`).
 Nothing smaller than 12pt carries information a person has to read.
 
-The phone app keeps OpenMono as its voice (`OCPhone.body` / `OCPhone.mono`);
-new cards use the same sizes as the rest of the app (11 label, 13 body, 15
-subhead, 28 display).
+The phone app calls `OCPhone.body(size, weight)` and `OCPhone.mono(size, weight)`
+in `App/Theme.swift`; the requested size is mapped to the nearest system text
+style (11 caption2 · 12 caption · 13 footnote · 15 subheadline · 16 callout ·
+17 headline · 20 title3 · 28 title) so every label scales with Dynamic Type.
+`OCPhone.mono` is SF Mono, used for addresses, keys and uppercase labels.
 
 ## Colour
 
@@ -112,8 +116,8 @@ read them.
 
 - Touch targets: 44×44pt minimum in the phone app; widget tap targets are the
   whole widget.
-- Dynamic Type: phone copy uses OpenMono via `Font.custom` with the system
-  text styles where practical; widget text keeps `minimumScaleFactor` on
+- Dynamic Type: phone copy uses system text styles via `OCPhone.body` and scales
+  with the user's text size; widget text keeps `minimumScaleFactor` on
   headlines so long session titles do not clip.
 - VoiceOver: widgets and the Live Activity should combine their rows into one
   readable label ("2 working, 1 needs you: bash npm run build").

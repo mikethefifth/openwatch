@@ -151,16 +151,17 @@ opens one directly.
 | `Watch/` | watchOS app: root, home, session detail, new session, setup, request cards, phone relay |
 | `WatchWidgets/` | WidgetKit complication + Smart Stack extension (cache-only) |
 | `App/WatchLogView.swift` | iPhone review/share/clear for Watch failures |
-| `project.yml` | XcodeGen project (three targets; Watch app and widget are embedded in the iPhone app) |
-| `Shared/Fonts/` | OpenMono, the typeface both apps are set in (SIL OFL, `OFL.txt` alongside) |
-| `Shared/OpenMonoFont.swift` | Registers the bundled faces at launch, before the first view is built |
+| `project.yml` | XcodeGen project (targets: Watch app, Watch widgets, iPhone app, iPhone widgets — all embedded in the iPhone app) |
+| `PhoneShared/` | Design tokens, the phone glance, Vercel usage client and Live Activity attributes (iPhone + iPhone widgets) |
+| `PhoneWidgets/` | iPhone Home/Lock Screen widgets and the sessions Live Activity |
 
 ### Type
 
-Both apps are set in **OpenMono**, Anomaly's Iosevka build — the face OpenCode
-itself uses: a wider cell, a dotted zero, a serifed i and l. It ships as five
-static TTFs under the SIL Open Font License; the generated Info.plist can't
-carry a font array, so `OpenMonoFont.register()` runs in each app's `init`.
+Everything is set in system type — SF Pro on the system text styles (so the
+iPhone app follows Dynamic Type), SF Rounded for widget figures, and SF Mono
+for addresses, keys and uppercase section labels. No fonts are bundled. The
+tokens are in `PhoneShared/OpenWatchDesign.swift` and the rules in
+`docs/design-system.md`.
 
 The OpenWatch wordmark is a sibling of the OpenCode one, cut on the same grid:
 4x7 modules of 120 units, one module of stroke, no curves and no diagonals.
