@@ -226,6 +226,15 @@ struct HomeView: View {
           SessionRow(snapshot: snapshot)
         }
         .buttonStyle(.plain)
+        // The Watch list is a ScrollView, so swipe-to-delete is not available:
+        // long-press a row to delete the session on the server.
+        .contextMenu {
+          Button(role: .destructive) {
+            Task { await model.remove(snapshot.session) }
+          } label: {
+            Label("Delete session", systemImage: "trash")
+          }
+        }
       }
     }
   }

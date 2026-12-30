@@ -407,20 +407,6 @@ final class WatchModel {
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  private static func ordering(_ a: SessionSnapshot, _ b: SessionSnapshot) -> Bool {
-    let rank: (SessionSnapshot) -> Int = {
-      switch $0.state {
-      case .needsYou: 0
-      case .working: 1
-      case .failed: 2
-      case .interrupted: 3
-      case .idle: 4
-      }
-    }
-    if rank(a) != rank(b) { return rank(a) < rank(b) }
-    return a.session.updatedAt > b.session.updatedAt
-  }
-
   // MARK: Cache
 
   /// Stable identity for the saved snapshot, so a different server never shows
@@ -693,6 +679,36 @@ final class WatchModel {
       await refresh(force: true)
     } catch {
       errorText = "Couldn’t stop that session"
+    }
+  }
+
+  /// Deletes a session on the server and drops it from the Watch list right
+  /// away; the next refresh confirms. Returns true when it was deleted.
+  @discardableResult
+  func remove(_ session: SessionSummary) async -> Bool {
+    guard let api = await client() else {
+      errorText = "Not connected yet. Pull down to refresh."
+      return false
+    }
+    actionInFlight = "delete:" + session.id
+    defer { actionInFlight = nil }
+    do {
+      try await api.removeSession(id: session.id)
+      snapshots.removeAll { $0.id == session.id }
+      previews[session.id] = nil
+      userPreviews[session.id] = nil
+      previewStamps[session.id] = nil
+      saveCache()
+      publishGlance()
+      WKInterfaceDevice.current().play(.success)
+      errorText = nil
+      return true
+    } catch {
+      WKInterfaceDevice.current().play(.failure)
+      let message = (error as? LocalizedError)?.errorDescription ?? "Couldn’t delete that session"
+      errorText = message
+      record("delete", message, detail: session.title)
+      return false
     }
   }
 

@@ -6,8 +6,10 @@ struct SessionDetailView: View {
   let sessionID: String
   let fallback: SessionSnapshot
   @Bindable var model: WatchModel
+  @Environment(\.dismiss) private var dismiss
   @State private var showReply = false
   @State private var answers: [String: String] = [:]
+  @State private var confirmDelete = false
 
   private var snapshot: SessionSnapshot {
     model.snapshots.first { $0.id == sessionID } ?? fallback
@@ -104,6 +106,16 @@ struct SessionDetailView: View {
       ReplySheet(model: model, snapshot: snapshot)
         .buttonBorderShape(.roundedRectangle(radius: OC.corner))
     }
+    .alert("Delete this session?", isPresented: $confirmDelete) {
+      Button("Cancel", role: .cancel) {}
+      Button("Delete", role: .destructive) {
+        Task {
+          if await model.remove(snapshot.session) { dismiss() }
+        }
+      }
+    } message: {
+      Text("It is removed from OpenCode on the Mac, including its messages.")
+    }
   }
 
   private var actions: some View {
@@ -142,6 +154,14 @@ struct SessionDetailView: View {
         }
         .buttonStyle(OCOutlineButtonStyle(tint: OC.danger))
       }
+
+      Button { confirmDelete = true } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "trash").font(.system(size: 11))
+          Text("Delete session").font(OC.meta(12))
+        }
+      }
+      .buttonStyle(OCOutlineButtonStyle(tint: OC.weak))
     }
     .id("actions")
   }

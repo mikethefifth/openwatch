@@ -179,6 +179,12 @@ struct OpenCodeAPI: Sendable {
     _ = try await send(request(try url(path: "/api/session/\(sessionID)/interrupt", query: [URLQueryItem(name: "resume", value: "true")]), method: "POST"))
   }
 
+  /// Deletes a session on the server (`DELETE /api/session/{id}`). It drops out
+  /// of every list; its messages go with it.
+  func removeSession(id: String) async throws {
+    _ = try await send(request(try url(path: "/api/session/\(id)"), method: "DELETE"))
+  }
+
   /// A new root session in `directory`, then its first prompt.
   func createSession(directory: String, prompt text: String) async throws -> SessionSummary {
     // The create response is not a full session: it carries no title (and no

@@ -227,17 +227,17 @@ enum SnapshotService {
 
   // MARK: Ordering
 
+  /// Pending requests (needs you) come first — they are the unread items that
+  /// need action. Everything else is ordered purely by recency, whatever its
+  /// status: an old failed or interrupted run must not outrank a fresh
+  /// session just because of how it ended.
   static func ordering(_ a: SessionSnapshot, _ b: SessionSnapshot) -> Bool {
-    let rank: (SessionSnapshot) -> Int = {
-      switch $0.state {
-      case .needsYou: 0
-      case .working: 1
-      case .failed: 2
-      case .interrupted: 3
-      case .idle: 4
-      }
+    let aPending = a.state == .needsYou
+    let bPending = b.state == .needsYou
+    if aPending != bPending { return aPending }
+    if a.session.updatedAt != b.session.updatedAt {
+      return a.session.updatedAt > b.session.updatedAt
     }
-    if rank(a) != rank(b) { return rank(a) < rank(b) }
-    return a.session.updatedAt > b.session.updatedAt
+    return a.id > b.id
   }
 }
