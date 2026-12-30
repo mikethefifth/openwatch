@@ -4,7 +4,7 @@ struct LiveActivityCard: View {
   @Bindable var model: PhoneModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: OWSpace.md) {
       Text("LIVE ACTIVITY").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
       Toggle("Track active sessions", isOn: Binding(
         get: { model.liveActivityEnabled },
@@ -25,8 +25,8 @@ struct VercelUsageCard: View {
   @Bindable var model: PhoneModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 6) {
+    VStack(alignment: .leading, spacing: OWSpace.md) {
+      HStack(spacing: OWSpace.sm) {
         Image(systemName: "bolt.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(OCPhone.accent)
         Text("VERCEL TOKEN PASS").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
         Spacer()
@@ -47,7 +47,7 @@ struct VercelUsageCard: View {
   }
 
   private var keyForm: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: OWSpace.md) {
       Text("Paste a Vercel AI Gateway API key to see your Token Pass 5-hour window and monthly allowance here, on your widgets and on the Lock Screen. The key is stored in the Keychain.")
         .font(OCPhone.body(13))
         .foregroundStyle(OCPhone.weak)
@@ -56,17 +56,17 @@ struct VercelUsageCard: View {
         .font(OCPhone.mono(13, weight: .regular))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .padding(OWSpace.md)
+        .background(RoundedRectangle(cornerRadius: OWRadius.md, style: .continuous).fill(Color.black.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: OWRadius.md, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
       Button {
         Task { await model.saveUsageKey() }
       } label: {
-        HStack(spacing: 7) {
+        HStack(spacing: OWSpace.sm) {
           if model.usageBusy { ProgressView().controlSize(.small) }
           Text(model.usageBusy ? "Checking…" : "Connect")
         }
-        .font(OCPhone.body(14, weight: .semibold))
+        .font(OCPhone.body(15, weight: .semibold))
         .frame(maxWidth: .infinity)
       }
       .buttonStyle(.borderedProminent)
@@ -101,21 +101,21 @@ struct VercelUsageCard: View {
         )
       } else if let remaining = usage.passRemainingUSD {
         Text("Token Pass: \(money(remaining)) remaining")
-          .font(OCPhone.body(14, weight: .semibold))
+          .font(OCPhone.body(15, weight: .semibold))
           .foregroundStyle(OCPhone.text)
       }
       if !usage.hasPass, let balance = usage.balanceUSD {
         Text("AI Gateway credits: \(money(balance))")
-          .font(OCPhone.body(14, weight: .semibold))
+          .font(OCPhone.body(15, weight: .semibold))
           .foregroundStyle(OCPhone.text)
       }
       if usage.fetchedAt != .distantPast {
         Text("Updated \(usage.fetchedAt.formatted(date: .omitted, time: .shortened))")
-          .font(OCPhone.mono(10, weight: .regular))
+          .font(OCPhone.mono(11, weight: .regular))
           .foregroundStyle(OCPhone.dim)
       }
     } else if model.usageBusy {
-      HStack(spacing: 8) {
+      HStack(spacing: OWSpace.sm) {
         ProgressView().controlSize(.small)
         Text("Fetching usage…").font(OCPhone.body(13)).foregroundStyle(OCPhone.weak)
       }
@@ -137,7 +137,7 @@ struct VercelUsageCard: View {
       Button {
         Task { await model.refreshUsage() }
       } label: {
-        HStack(spacing: 7) {
+        HStack(spacing: OWSpace.sm) {
           if model.usageBusy { ProgressView().controlSize(.small) }
           Text("Refresh usage")
         }
@@ -150,33 +150,29 @@ struct VercelUsageCard: View {
   }
 
   private func meter(title: String, fraction: Double, percentText: String, detail: String, footnote: String) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .leading, spacing: OWSpace.xs) {
       HStack(alignment: .firstTextBaseline) {
-        Text(title).font(OCPhone.mono(10)).tracking(1.2).foregroundStyle(OCPhone.weak)
+        Text(title).font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.weak)
         Spacer()
         Text(percentText)
-          .font(OCPhone.body(18, weight: .bold))
-          .foregroundStyle(meterColor(fraction))
+          .font(OCPhone.body(20, weight: .bold))
+          .foregroundStyle(OWColor.meter(fraction))
       }
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
-          Capsule().fill(Color.white.opacity(0.1))
-          Capsule().fill(meterColor(fraction)).frame(width: max(4, proxy.size.width * min(1, max(0, fraction))))
+          Capsule().fill(OWColor.track)
+          Capsule().fill(OWColor.meter(fraction)).frame(width: max(OWSpace.xs, proxy.size.width * min(1, max(0, fraction))))
         }
       }
-      .frame(height: 6)
+      .frame(height: OWSpace.sm)
       HStack {
         Text(detail).font(OCPhone.body(12, weight: .medium)).foregroundStyle(OCPhone.text)
         Spacer()
-        Text(footnote).font(OCPhone.body(11)).foregroundStyle(OCPhone.dim)
+        Text(footnote).font(OCPhone.body(12)).foregroundStyle(OCPhone.dim)
       }
     }
-  }
-
-  private func meterColor(_ fraction: Double) -> Color {
-    if fraction >= 0.9 { return OCPhone.danger }
-    if fraction >= 0.7 { return Color(red: 0.96, green: 0.77, blue: 0.26) }
-    return OCPhone.ok
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("\(title): \(percentText). \(detail). \(footnote)")
   }
 
   private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }

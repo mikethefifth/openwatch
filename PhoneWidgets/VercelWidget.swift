@@ -27,7 +27,7 @@ struct VercelWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "TokenPassUsage", provider: UsageProvider()) { entry in
       UsageWidgetView(entry: entry)
-        .containerBackground(for: .widget) { WidgetPalette.canvas }
+        .containerBackground(for: .widget) { OWColor.canvas }
     }
     .configurationDisplayName("Vercel Token Pass")
     .description("5-hour window and monthly Token Pass usage.")
@@ -82,71 +82,68 @@ struct UsageWidgetView: View {
   // MARK: Home screen
 
   private var small: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: OWSpace.sm) {
       header
       if let usage {
         Spacer(minLength: 0)
         if let window = usage.window {
-          Text(UsageWidgetView.percent(window.fractionUsed))
-            .font(.system(size: 30, weight: .bold, design: .rounded))
-            .foregroundStyle(barColor(window.fractionUsed))
+          hero(window.fractionUsed)
           Text("of 5-hour window")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.footnote, .medium))
+            .foregroundStyle(OWColor.textSecondary)
           bar(window.fractionUsed)
           Text("\(UsageWidgetView.money(window.usedUSD)) of \(UsageWidgetView.money(window.limitUSD)) · \(UsageWidgetView.resetText(window.resetsAt, now: entry.date))")
-            .font(.system(size: 10))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.caption))
+            .foregroundStyle(OWColor.textSecondary)
             .lineLimit(2)
           Spacer(minLength: 0)
           monthlyLine(usage)
         } else if let fraction = usage.passFraction, let grant = usage.monthlyGrantUSD, let remaining = usage.passRemainingUSD {
-          Text(UsageWidgetView.percent(fraction))
-            .font(.system(size: 30, weight: .bold, design: .rounded))
-            .foregroundStyle(barColor(fraction))
+          hero(fraction)
           Text("of monthly allowance")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.footnote, .medium))
+            .foregroundStyle(OWColor.textSecondary)
           bar(fraction)
           Text("\(UsageWidgetView.money(remaining)) left of \(UsageWidgetView.money(grant)) · \(UsageWidgetView.resetText(usage.passResetsAt, now: entry.date))")
-            .font(.system(size: 10))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.caption))
+            .foregroundStyle(OWColor.textSecondary)
             .lineLimit(2)
         } else {
           Text(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")
-            .font(.system(size: 28, weight: .bold, design: .rounded))
-            .foregroundStyle(WidgetPalette.text)
+            .font(OWType.rounded(.display, .bold))
+            .foregroundStyle(OWColor.textPrimary)
           Text("AI Gateway credits")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.footnote, .medium))
+            .foregroundStyle(OWColor.textSecondary)
         }
       } else {
         Spacer(minLength: 0)
         Text("Token Pass")
-          .font(.system(size: 18, weight: .bold, design: .rounded))
-          .foregroundStyle(WidgetPalette.text)
+          .font(OWType.rounded(.title, .bold))
+          .foregroundStyle(OWColor.textPrimary)
         Text("Add your Vercel AI Gateway key in OpenWatch to see usage here.")
-          .font(.system(size: 11))
-          .foregroundStyle(WidgetPalette.weak)
+          .font(OWType.text(.caption))
+          .foregroundStyle(OWColor.textSecondary)
           .lineLimit(3)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 
   private var medium: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: OWSpace.sm) {
       HStack {
         header
         Spacer()
         if let date = usage?.fetchedAt, date != .distantPast {
           Text("Updated \(date, style: .relative)")
-            .font(.system(size: 10))
-            .foregroundStyle(WidgetPalette.dim)
+            .font(OWType.text(.caption))
+            .foregroundStyle(OWColor.textTertiary)
         }
       }
       if let usage {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: OWSpace.lg) {
           gauge(
             title: usage.window == nil ? "MONTHLY ALLOWANCE" : "5-HOUR WINDOW",
             fraction: usage.window?.fractionUsed ?? usage.passFraction,
@@ -166,32 +163,39 @@ struct UsageWidgetView: View {
       } else {
         Spacer(minLength: 0)
         Text("Add your Vercel AI Gateway key in OpenWatch to see Token Pass usage here.")
-          .font(.system(size: 12))
-          .foregroundStyle(WidgetPalette.weak)
+          .font(OWType.text(.footnote))
+          .foregroundStyle(OWColor.textSecondary)
         Spacer(minLength: 0)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func hero(_ fraction: Double) -> some View {
+    Text(UsageWidgetView.percent(fraction))
+      .font(OWType.rounded(.display, .bold))
+      .foregroundStyle(OWColor.meter(fraction))
   }
 
   private func gauge(title: String, fraction: Double?, detail: String, footnote: String) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .leading, spacing: OWSpace.xs) {
       Text(title)
-        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-        .tracking(1.1)
-        .foregroundStyle(WidgetPalette.dim)
+        .font(OWType.label)
+        .tracking(OWType.labelTracking)
+        .foregroundStyle(OWColor.textTertiary)
         .lineLimit(1)
       Text(fraction.map(UsageWidgetView.percent) ?? "—")
-        .font(.system(size: 26, weight: .bold, design: .rounded))
-        .foregroundStyle(barColor(fraction ?? 0))
+        .font(OWType.rounded(.metric, .bold))
+        .foregroundStyle(OWColor.meter(fraction ?? 0))
       bar(fraction ?? 0)
       Text(detail)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(WidgetPalette.text)
+        .font(OWType.text(.caption, .medium))
+        .foregroundStyle(OWColor.textPrimary)
         .lineLimit(1)
       Text(footnote)
-        .font(.system(size: 10))
-        .foregroundStyle(WidgetPalette.weak)
+        .font(OWType.text(.caption))
+        .foregroundStyle(OWColor.textSecondary)
         .lineLimit(1)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -216,39 +220,33 @@ struct UsageWidgetView: View {
 
   private func monthlyLine(_ usage: VercelUsage) -> some View {
     Text(monthlyDetail(usage))
-      .font(.system(size: 10, weight: .medium))
-      .foregroundStyle(WidgetPalette.weak)
+      .font(OWType.text(.caption, .medium))
+      .foregroundStyle(OWColor.textSecondary)
       .lineLimit(1)
   }
 
   private var header: some View {
-    HStack(spacing: 5) {
+    HStack(spacing: OWSpace.xs) {
       Image(systemName: "bolt.fill")
         .font(.system(size: 10, weight: .bold))
-        .foregroundStyle(WidgetPalette.accent)
+        .foregroundStyle(OWColor.accent)
       Text("TOKEN PASS")
-        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-        .tracking(1.2)
-        .foregroundStyle(WidgetPalette.accent)
+        .font(OWType.label)
+        .tracking(OWType.labelTracking)
+        .foregroundStyle(OWColor.accent)
     }
-  }
-
-  private func barColor(_ fraction: Double) -> Color {
-    if fraction >= 0.9 { return WidgetPalette.warn }
-    if fraction >= 0.7 { return Color(red: 0.96, green: 0.77, blue: 0.26) }
-    return WidgetPalette.ok
   }
 
   private func bar(_ fraction: Double) -> some View {
     GeometryReader { proxy in
       ZStack(alignment: .leading) {
-        Capsule().fill(Color.white.opacity(0.12))
+        Capsule().fill(OWColor.track)
         Capsule()
-          .fill(barColor(fraction))
-          .frame(width: max(3, proxy.size.width * min(1, max(0, fraction))))
+          .fill(OWColor.meter(fraction))
+          .frame(width: max(OWSpace.xs, proxy.size.width * min(1, max(0, fraction))))
       }
     }
-    .frame(height: 5)
+    .frame(height: OWSpace.sm)
   }
 
   // MARK: Lock screen
@@ -268,38 +266,39 @@ struct UsageWidgetView: View {
           Text("Token Pass")
         } currentValueLabel: {
           Text(UsageWidgetView.percent(fraction))
-            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .font(OWType.rounded(.footnote, .bold))
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(WidgetPalette.accent)
+        .tint(OWColor.accent)
       } else {
-        Image(systemName: "bolt.fill").font(.system(size: 14, weight: .bold))
+        Image(systemName: "bolt.fill").font(.system(size: 13, weight: .bold))
       }
     }
     .widgetAccentable()
+    .accessibilityLabel(primaryFraction.map { "Token Pass \(UsageWidgetView.percent($0)) used" } ?? "Token Pass not connected")
   }
 
   private var rectangular: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 3) {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: OWSpace.xs) {
         Image(systemName: "bolt.fill").font(.system(size: 9))
-        Text("TOKEN PASS").font(.system(size: 9, weight: .semibold, design: .monospaced))
+        Text("TOKEN PASS").font(OWType.label).tracking(OWType.labelTracking)
       }
-      .foregroundStyle(WidgetPalette.accent)
+      .foregroundStyle(OWColor.accent)
       .widgetAccentable()
       if let usage {
         if let window = usage.window {
           Text("5h \(UsageWidgetView.percent(window.fractionUsed)) · \(UsageWidgetView.resetText(window.resetsAt, now: entry.date))")
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(OWType.rounded(.footnote, .semibold))
             .lineLimit(1)
         }
         Text(usage.hasPass ? "monthly \(usage.passRemainingUSD.map(UsageWidgetView.money) ?? "—") left" : "credits \(usage.balanceUSD.map(UsageWidgetView.money) ?? "—")")
-          .font(.system(size: 11))
+          .font(OWType.text(.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
       } else {
         Text("Not connected")
-          .font(.system(size: 13, weight: .semibold, design: .rounded))
+          .font(OWType.rounded(.footnote, .semibold))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

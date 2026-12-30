@@ -27,7 +27,7 @@ struct SessionsWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "OpenCodeSessions", provider: GlanceProvider()) { entry in
       SessionsWidgetView(entry: entry)
-        .containerBackground(for: .widget) { WidgetPalette.canvas }
+        .containerBackground(for: .widget) { OWColor.canvas }
     }
     .configurationDisplayName("OpenCode")
     .description("Sessions working or waiting for you.")
@@ -61,84 +61,63 @@ struct SessionsWidgetView: View {
   // MARK: Home screen
 
   private var small: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: OWSpace.sm) {
       header
       Spacer(minLength: 0)
-      Text(glance.headline)
-        .font(.system(size: glance.needsYou.isEmpty ? 22 : 24, weight: .bold, design: .rounded))
-        .foregroundStyle(glance.needsYou.isEmpty ? WidgetPalette.text : WidgetPalette.accent)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+      headline
       if let need = glance.needsYou.first {
-        Text(need.title)
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(WidgetPalette.text)
-          .lineLimit(1)
-        Text(need.request)
-          .font(.system(size: 11))
-          .foregroundStyle(WidgetPalette.weak)
-          .lineLimit(2)
+        item(title: need.title, detail: need.request)
       } else if let work = glance.working.first {
-        Text(work.title)
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(WidgetPalette.text)
-          .lineLimit(1)
-        Text(work.preview ?? "Working…")
-          .font(.system(size: 11))
-          .foregroundStyle(WidgetPalette.weak)
-          .lineLimit(2)
+        item(title: work.title, detail: work.preview ?? "Working…")
       } else {
         Text(glance.connected ? "Nothing running right now." : "Open OpenWatch to reconnect.")
-          .font(.system(size: 11))
-          .foregroundStyle(WidgetPalette.weak)
+          .font(OWType.text(.footnote))
+          .foregroundStyle(OWColor.textSecondary)
           .lineLimit(2)
       }
       footer
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 
   private var medium: some View {
-    HStack(alignment: .top, spacing: 14) {
-      VStack(alignment: .leading, spacing: 6) {
+    HStack(alignment: .top, spacing: OWSpace.lg) {
+      VStack(alignment: .leading, spacing: OWSpace.sm) {
         header
         Spacer(minLength: 0)
-        Text(glance.headline)
-          .font(.system(size: 24, weight: .bold, design: .rounded))
-          .foregroundStyle(glance.needsYou.isEmpty ? WidgetPalette.text : WidgetPalette.accent)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
+        headline
         Text(glance.serverName)
-          .font(.system(size: 11, weight: .medium, design: .monospaced))
-          .foregroundStyle(WidgetPalette.dim)
+          .font(OWType.mono(.caption, .medium))
+          .foregroundStyle(OWColor.textTertiary)
           .lineLimit(1)
         footer
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
-      VStack(alignment: .leading, spacing: 7) {
-        let rows = Array((glance.needsYou.map { Row(id: $0.id, title: $0.title, detail: $0.request, badge: "!", tint: WidgetPalette.accent) }
-          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, badge: nil, tint: WidgetPalette.ok) }).prefix(3))
+      VStack(alignment: .leading, spacing: OWSpace.sm) {
+        let rows = Array((glance.needsYou.map { Row(id: $0.id, title: $0.title, detail: $0.request, tint: OWColor.accent) }
+          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, tint: OWColor.success) }).prefix(3))
         if rows.isEmpty {
           Text(glance.connected ? "All clear" : "Not connected")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(WidgetPalette.weak)
+            .font(OWType.text(.footnote, .medium))
+            .foregroundStyle(OWColor.textSecondary)
         } else {
           ForEach(rows) { row in
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: OWSpace.sm) {
               Circle()
                 .fill(row.tint)
-                .frame(width: 6, height: 6)
-                .padding(.top, 4)
+                .frame(width: OWSpace.sm, height: OWSpace.sm)
+                .padding(.top, OWSpace.xs)
               VStack(alignment: .leading, spacing: 0) {
                 Text(row.title)
-                  .font(.system(size: 12, weight: .semibold))
-                  .foregroundStyle(WidgetPalette.text)
+                  .font(OWType.text(.footnote, .semibold))
+                  .foregroundStyle(OWColor.textPrimary)
                   .lineLimit(1)
                 if let detail = row.detail, !detail.isEmpty {
                   Text(detail)
-                    .font(.system(size: 10))
-                    .foregroundStyle(WidgetPalette.weak)
+                    .font(OWType.text(.caption))
+                    .foregroundStyle(OWColor.textSecondary)
                     .lineLimit(1)
                 }
               }
@@ -150,32 +129,53 @@ struct SessionsWidgetView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 
   private struct Row: Identifiable {
     var id: String
     var title: String
     var detail: String?
-    var badge: String?
     var tint: Color
   }
 
+  private var headline: some View {
+    Text(glance.headline)
+      .font(OWType.rounded(.metric, .bold))
+      .foregroundStyle(glance.needsYou.isEmpty ? OWColor.textPrimary : OWColor.accent)
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+  }
+
+  private func item(title: String, detail: String) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title)
+        .font(OWType.text(.body, .semibold))
+        .foregroundStyle(OWColor.textPrimary)
+        .lineLimit(1)
+      Text(detail)
+        .font(OWType.text(.caption))
+        .foregroundStyle(OWColor.textSecondary)
+        .lineLimit(2)
+    }
+  }
+
   private var header: some View {
-    HStack(spacing: 5) {
+    HStack(spacing: OWSpace.xs) {
       Text(">_")
-        .font(.system(size: 13, weight: .heavy, design: .monospaced))
-        .foregroundStyle(WidgetPalette.accent)
+        .font(OWType.glyph)
+        .foregroundStyle(OWColor.accent)
       Text("OPENWATCH")
-        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-        .tracking(1.2)
-        .foregroundStyle(WidgetPalette.accent)
+        .font(OWType.label)
+        .tracking(OWType.labelTracking)
+        .foregroundStyle(OWColor.accent)
     }
   }
 
   private var footer: some View {
     Text(glance.updatedAt == .distantPast ? "Never refreshed" : "Updated \(glance.updatedAt, style: .relative)")
-      .font(.system(size: 10))
-      .foregroundStyle(WidgetPalette.dim)
+      .font(OWType.text(.caption))
+      .foregroundStyle(OWColor.textTertiary)
       .lineLimit(1)
   }
 
@@ -188,11 +188,12 @@ struct SessionsWidgetView: View {
         Image(systemName: glance.needsYou.isEmpty ? "terminal.fill" : "hand.raised.fill")
           .font(.system(size: 11, weight: .semibold))
         Text(circularCount)
-          .font(.system(size: 16, weight: .bold, design: .rounded))
+          .font(OWType.rounded(.title, .bold))
       }
-      .foregroundStyle(glance.needsYou.isEmpty ? WidgetPalette.ok : WidgetPalette.accent)
+      .foregroundStyle(glance.needsYou.isEmpty ? OWColor.success : OWColor.accent)
     }
     .widgetAccentable()
+    .accessibilityLabel("OpenCode: \(glance.headline)")
   }
 
   private var circularCount: String {
@@ -202,27 +203,27 @@ struct SessionsWidgetView: View {
   }
 
   private var rectangular: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 3) {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: OWSpace.xs) {
         Image(systemName: "terminal.fill").font(.system(size: 9))
-        Text("OPENCODE").font(.system(size: 9, weight: .semibold, design: .monospaced))
+        Text("OPENCODE").font(OWType.label).tracking(OWType.labelTracking)
       }
-      .foregroundStyle(WidgetPalette.accent)
+      .foregroundStyle(OWColor.accent)
       .widgetAccentable()
 
       Text(glance.headline)
-        .font(.system(size: 15, weight: .semibold, design: .rounded))
-        .foregroundStyle(glance.needsYou.isEmpty ? WidgetPalette.text : WidgetPalette.accent)
+        .font(OWType.rounded(.body, .semibold))
+        .foregroundStyle(glance.needsYou.isEmpty ? OWColor.textPrimary : OWColor.accent)
         .lineLimit(1)
 
       if let need = glance.needsYou.first {
         Text(need.request)
-          .font(.system(size: 11))
+          .font(OWType.text(.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
       } else if let work = glance.working.first {
         Text(work.title)
-          .font(.system(size: 11))
+          .font(OWType.text(.caption))
           .foregroundStyle(.secondary)
           .lineLimit(1)
       }

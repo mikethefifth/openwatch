@@ -2,13 +2,15 @@ import SwiftUI
 
 enum OCPhone {
   @MainActor static var accent: Color { AccentStore.shared.color }
-  static let canvas = Color(red: 0.0706, green: 0.0706, blue: 0.0706)
-  static let card = Color(red: 0.11, green: 0.11, blue: 0.11)
-  static let text = Color(red: 0.95, green: 0.95, blue: 0.95)
-  static let weak = Color(red: 0.62, green: 0.62, blue: 0.62)
-  static let dim = Color(red: 0.42, green: 0.42, blue: 0.42)
-  static let danger = Color(red: 1.0, green: 0.45, blue: 0.42)
-  static let ok = Color(red: 0.56, green: 0.85, blue: 0.60)
+  // Semantic colours come from the shared tokens (PhoneShared/OpenWatchDesign.swift)
+  // so the app, widgets and Live Activity cannot drift apart.
+  static let canvas = OWColor.canvas
+  static let card = OWColor.surface
+  static let text = OWColor.textPrimary
+  static let weak = OWColor.textSecondary
+  static let dim = OWColor.textTertiary
+  static let danger = OWColor.danger
+  static let ok = OWColor.success
 
   /// OpenMono everywhere: headings, body and buttons share one voice.
   static func body(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
