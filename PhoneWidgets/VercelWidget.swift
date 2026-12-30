@@ -196,11 +196,10 @@ struct UsageWidgetView: View {
     }
   }
 
+  /// Plain label + figure; the ring beside it already carries the colour, so
+  /// no legend dot is needed.
   private func legendRow(_ label: String, _ fraction: Double?) -> some View {
     HStack(spacing: OWSpace.xs) {
-      Circle()
-        .fill(fraction.map(OWColor.meter) ?? OWColor.track)
-        .frame(width: OWSpace.sm, height: OWSpace.sm)
       Text(label)
         .font(OWType.label)
         .tracking(OWType.labelTracking)
@@ -318,17 +317,12 @@ struct UsageWidgetView: View {
 
   private func detailBlock(title: String, fraction: Double?, detail: String, footnote: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: OWSpace.xs) {
-        Circle()
-          .fill(fraction.map(OWColor.meter) ?? OWColor.textTertiary)
-          .frame(width: OWSpace.sm, height: OWSpace.sm)
-        Text(title)
-          .font(OWType.label)
-          .tracking(OWType.labelTracking)
-          .foregroundStyle(OWColor.textTertiary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.75)
-      }
+      Text(title)
+        .font(OWType.label)
+        .tracking(OWType.labelTracking)
+        .foregroundStyle(OWColor.textTertiary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
       HStack(alignment: .firstTextBaseline, spacing: OWSpace.xs) {
         if let fraction {
           Text(UsageWidgetView.percent(fraction))

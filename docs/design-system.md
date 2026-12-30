@@ -112,10 +112,12 @@ read them.
 
 - One activity. It starts only when something is working or waiting and ends
   when everything is clear.
-- **Quiet by default:** no wordmark, no "updated N ago" footer, no icon chips.
-  A status kicker (dot + `NEEDS YOU` / `WORKING` / `ALL CLEAR` / `OFFLINE`),
-  one headline, and the single most important item — plus a one-line
-  "+N more" if there are others. Server name sits quietly top-right in tertiary.
+- **Quiet by default:** no wordmark, no "updated N ago" footer, no icon chips,
+  no status dots. A status kicker (state icon + `NEEDS YOU` / `WORKING` /
+  `ALL CLEAR` / `OFFLINE`), one headline, and the single most important item —
+  plus a one-line "+N more" if there are others. Server name sits quietly
+  top-right in tertiary. Rows use a small state glyph (hand / terminal), never
+  a coloured dot.
 - Lock Screen: kicker row, `.metric` rounded headline ("2 sessions need you",
   "1 session working", "All clear"), then the top need (title + request) with
   "+N more waiting" and a "N still working" footnote, or up to two working

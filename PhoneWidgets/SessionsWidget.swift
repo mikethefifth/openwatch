@@ -106,8 +106,8 @@ struct SessionsWidgetView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
       VStack(alignment: .leading, spacing: OWSpace.sm) {
-        let rows = Array((glance.needsYou.map { Row(id: $0.id, title: $0.title, detail: $0.request, tint: OWColor.accent) }
-          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, tint: OWColor.success) }).prefix(3))
+        let rows = Array((glance.needsYou.map { Row(id: $0.id, title: $0.title, detail: $0.request, icon: "hand.raised.fill", tint: OWColor.accent) }
+          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, icon: "terminal.fill", tint: OWColor.success) }).prefix(3))
         if rows.isEmpty {
           Text(glance.connected ? "All clear" : "Not connected")
             .font(OWType.text(.footnote, .medium))
@@ -115,10 +115,11 @@ struct SessionsWidgetView: View {
         } else {
           ForEach(rows) { row in
             HStack(alignment: .top, spacing: OWSpace.sm) {
-              Circle()
-                .fill(row.tint)
-                .frame(width: OWSpace.sm, height: OWSpace.sm)
-                .padding(.top, OWSpace.xs)
+              Image(systemName: row.icon)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(row.tint)
+                .frame(width: 12, alignment: .leading)
+                .padding(.top, 1)
               VStack(alignment: .leading, spacing: 0) {
                 Text(row.title)
                   .font(OWType.text(.footnote, .semibold))
@@ -146,6 +147,7 @@ struct SessionsWidgetView: View {
     var id: String
     var title: String
     var detail: String?
+    var icon: String
     var tint: Color
   }
 

@@ -180,10 +180,10 @@ private struct ActivityLockScreenView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: OWSpace.sm) {
-      HStack(spacing: OWSpace.sm) {
-        Circle()
-          .fill(SessionCopy.tint(state))
-          .frame(width: OWSpace.sm, height: OWSpace.sm)
+      HStack(spacing: OWSpace.xs) {
+        Image(systemName: SessionCopy.icon(state))
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(SessionCopy.tint(state))
         Text(SessionCopy.kicker(state))
           .font(OWType.label)
           .tracking(OWType.labelTracking)
