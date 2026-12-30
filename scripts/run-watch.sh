@@ -14,7 +14,7 @@ xcodebuild -project OCWatch.xcodeproj -scheme OCWatch -sdk watchsimulator \
   -destination "platform=watchOS Simulator,name=${NAME}" -derivedDataPath build build >/dev/null
 
 xcrun simctl boot "$WATCH_ID" 2>/dev/null || true
-xcrun simctl install "$WATCH_ID" build/Build/Products/Debug-watchsimulator/OCWatch.app
+xcrun simctl install "$WATCH_ID" build/Build/Products/Debug-watchsimulator/OpenWatch.app
 xcrun simctl terminate "$WATCH_ID" com.jakedowns.ocwatch.watchkitapp 2>/dev/null || true
 
 if [ -n "${OC_DEV_URL:-}" ] && [ -n "${OC_DEV_TOKEN:-}" ]; then
@@ -23,4 +23,4 @@ if [ -n "${OC_DEV_URL:-}" ] && [ -n "${OC_DEV_TOKEN:-}" ]; then
 else
   xcrun simctl launch "$WATCH_ID" com.jakedowns.ocwatch.watchkitapp
 fi
-open -a Simulator
+open -a Simulator 2>/dev/null || open "$(xcode-select -p)/Applications/Simulator.app" || true
