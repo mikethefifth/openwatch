@@ -91,6 +91,32 @@ struct PhoneNotificationsCard: View {
           .font(OCPhone.mono(11, weight: .regular))
           .foregroundStyle(OCPhone.dim)
       }
+      if model.phonePushToken != nil, model.isConfigured, model.pushAuthorization == .authorized {
+        HStack(spacing: OWSpace.xs) {
+          Image(systemName: model.macPhonePushReady ? "checkmark.circle.fill" : "circle.dashed")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(model.macPhonePushReady ? OCPhone.ok : OCPhone.dim)
+          Text(model.macPhonePushReady ? "The Mac sends alerts to this phone" : "Waiting for the Mac to accept the phone token")
+            .font(OCPhone.body(12, weight: .medium))
+            .foregroundStyle(model.macPhonePushReady ? OCPhone.ok : OCPhone.dim)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if model.macPhonePushReady {
+          Button {
+            Task { await model.sendMacPhoneTest() }
+          } label: {
+            Label("Test from Mac", systemImage: "paperplane")
+              .font(OCPhone.body(13, weight: .medium))
+          }
+          .buttonStyle(.bordered)
+          .tint(OCPhone.accent)
+          if model.macTestSentAt != nil {
+            Text("The Mac sent a test alert to this iPhone.")
+              .font(OCPhone.body(12, weight: .medium))
+              .foregroundStyle(OCPhone.ok)
+          }
+        }
+      }
       if let error = model.pushError {
         Text(error)
           .font(OCPhone.body(12))

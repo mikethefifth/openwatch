@@ -292,6 +292,67 @@ struct OpenCodeAPI: Sendable {
     }
   }
 
+  // MARK: Phone and Live Activity push tokens (relay-hook fork)
+
+  /// Hands the iPhone's APNs token to the Mac so alerts go to the phone too.
+  func registerPhonePushToken(_ token: String) async throws {
+    struct Reply: Decodable {
+      struct Output: Decodable { var saved: Bool }
+      var output: Output
+    }
+    let body = try JSONSerialization.data(withJSONObject: ["input": ["token": token]])
+    let reply: Reply = try await decoded("/api/rpc/watch-push/setPhoneToken", method: "POST", body: body, timeout: 10)
+    guard reply.output.saved else {
+      throw APIError.message("The Mac didn’t save the phone token")
+    }
+  }
+
+  func clearPhonePushToken() async throws {
+    struct Reply: Decodable {
+      struct Output: Decodable { var cleared: Bool }
+      var output: Output
+    }
+    let body = try JSONSerialization.data(withJSONObject: ["input": [String: String]()])
+    let _: Reply = try await decoded("/api/rpc/watch-push/clearPhoneToken", method: "POST", body: body, timeout: 10)
+  }
+
+  /// Registers ActivityKit's push tokens: the push-to-start token and the
+  /// per-activity update tokens, dropping ids of ended activities.
+  @discardableResult
+  func setLiveActivityPushTokens(
+    startToken: String?,
+    tokens: [String: String],
+    remove: [String] = []
+  ) async throws -> (startToken: Bool, activities: Int) {
+    struct Reply: Decodable {
+      struct Output: Decodable { var saved: Bool; var startToken: Bool; var activities: Int }
+      var output: Output
+    }
+    var input: [String: Any] = [:]
+    if let startToken, !startToken.isEmpty { input["startToken"] = startToken }
+    if !tokens.isEmpty { input["tokens"] = tokens }
+    if !remove.isEmpty { input["remove"] = remove }
+    let body = try JSONSerialization.data(withJSONObject: ["input": input])
+    let reply: Reply = try await decoded("/api/rpc/watch-push/setLiveActivity", method: "POST", body: body, timeout: 10)
+    guard reply.output.saved else {
+      throw APIError.message("The Mac didn’t save the Live Activity tokens")
+    }
+    return (reply.output.startToken, reply.output.activities)
+  }
+
+  /// Asks the Mac to send a real APNs alert to this iPhone.
+  func sendPhoneTestPush() async throws {
+    struct Reply: Decodable {
+      struct Output: Decodable { var sent: Bool }
+      var output: Output
+    }
+    let body = try JSONSerialization.data(withJSONObject: ["input": [String: String]()])
+    let reply: Reply = try await decoded("/api/rpc/watch-push/testPhone", method: "POST", body: body, timeout: 15)
+    guard reply.output.sent else {
+      throw APIError.message("The Mac didn’t send the notification")
+    }
+  }
+
   func defaultDirectory() async -> String? {
     let location: DefaultLocation? = try? await decoded("/api/location")
     return location?.directory

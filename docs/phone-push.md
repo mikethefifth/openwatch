@@ -110,27 +110,42 @@ Device token: `phone.liveactivity.startToken`. Same topic and push type:
 
 `event` can also be `end` (the activity dismisses).
 
-## What the Mac still needs
+## The Mac side: extended relay-hook (personal fork)
 
-The phone can receive, but nothing sends yet. An APNs sender needs to:
+The sender is the open-source `opencode-relay-hook` OpenCode plugin from
+`jakedowns/opencode-helpers`, extended in the fork
+`mikethefifth/opencode-helpers` (branch `personal`,
+`packages/opencode-relay-hook`). It runs inside OpenCode on the Mac and talks
+to APNs directly with your `.p8` key.
 
-1. Hold an APNs auth key (`.p8`), key ID and team ID for the developer
-   account, and the tokens above (push tokens are not secrets; the `.p8` key
-   is).
-2. React to OpenCode events — permission asked (`permission.asked`), form
-   created, session finished, session started — and send an alert to the phone
-   token with `sessionID`, e.g. `Upgrade billing API needs you`.
-3. For the Live Activity, send an `update` push whenever sessions start, move
-   to needs-you, or finish (and `start`/`end` if the app is closed).
-4. Expose the phone token and Live Activity tokens to the sender. Today they
-   live only on the phone (`phone.push.token`, `phone.liveactivity.*`). A
-   minimal sender could read them from a small RPC the phone calls on the
-   paired server, mirroring `watch-push`.
+- **Config** (`~/.config/opencode/watch-push.json`, or `OPENCODE_APNS_*` env):
+  the existing Watch fields plus `phoneToken`, `phoneTopic` (defaults to the
+  Watch topic without `.watchkitapp`), `liveActivityStartToken`,
+  `liveActivityTokens` (written over RPC) and `serverName`.
+- **Alerts**: `permission.asked` and `form.created` go to the Watch (as
+  before) and to the phone topic when `phoneToken` is set. The wrist quiet
+  window does not mute the phone.
+- **Live Activity**: `session.status` (`busy`/`retry`/`idle`), `session.idle`,
+  `permission.asked`/`replied` and `form.created`/`replied` update the tracked
+  working and needs-you sets and send `update` pushes to every registered
+  activity token, `end` when everything is clear, or one push-to-start
+  `start` when only `liveActivityStartToken` is known.
+- **RPCs** on the same `watch-push` id: `setPhoneToken`, `clearPhoneToken`,
+  `setLiveActivity`, `clearLiveActivity`, `testPhone`; `getStatus` also
+  reports `hasPhoneToken`, `hasLiveActivityStartToken`, `activities`.
+- **App wiring**: when the phone registers its APNs token (or the ActivityKit
+  tokens change), `PhoneModel` calls those RPCs on the paired server. The
+  PHONE NOTIFICATIONS card shows "The Mac sends alerts to this phone" and a
+  "Test from Mac" button once the Mac has accepted the token.
 
-OpenCode's plugin API (`@opencode-ai/plugin`) exposes an `event` hook and
-tools but no custom RPC route, which is why the existing `watch-push` plugin
-is not reusable as-is. A separate relay or a small server plugin is the next
-piece to build once APNs credentials are available.
+To use it: point a copy of `packages/opencode-relay-hook` from the fork at the
+OpenCode server (plugins are registered by absolute path in
+`~/.config/opencode/opencode.json`), put your APNs key path/id/team id, Watch
+topic and phone topic in `watch-push.json`, and restart the OpenCode service.
+The APNs key must be allowed to push to the watch bundle, the phone bundle
+(`com.freddymurrays.ocwatch`) and the Live Activity topic
+(`com.freddymurrays.ocwatch.push-type.liveactivity`) — a team-scoped key
+covers all three.
 
 ## Testing without APNs
 

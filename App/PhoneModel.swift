@@ -51,12 +51,16 @@ final class PhoneModel {
   var pushBusy = false
   var pushError: String?
   var localTestSentAt: Date?
+  var macPhonePushReady = false
+  var macTestSentAt: Date?
 
   let sync = WatchSync()
   private var verifying = false
   private var relayCache: (WatchSnapshot, Date)?
   private var pollTask: Task<Void, Never>?
   private var lastUsageFetch: Date?
+  private var lastUploadedStartToken: String?
+  private var lastUploadedActivityTokens: [String: String] = [:]
 
   init() {
     config = ServerStore.load()
@@ -142,6 +146,8 @@ final class PhoneModel {
       sync.send(resolved.config)
       sentToWatchAt = Date()
       await refreshNow()
+      await uploadPhonePushToken()
+      await uploadLiveActivityTokensIfNeeded()
     } else {
       status = .failed("Couldn’t reach \(config.displayAddress)")
       markOffline()
@@ -382,6 +388,10 @@ final class PhoneModel {
         if self.hasUsageKey, Date().timeIntervalSince(self.lastUsageFetch ?? .distantPast) > 55 {
           await self.refreshUsage()
         }
+        await self.uploadLiveActivityTokensIfNeeded()
+        if self.phonePushToken != nil, !self.macPhonePushReady {
+          await self.uploadPhonePushToken()
+        }
       }
     }
   }
@@ -540,6 +550,54 @@ final class PhoneModel {
     localTestSentAt = nil
     UserDefaults.standard.set(token, forKey: "phone.push.token")
     pushAuthorization = .authorized
+    Task { await uploadPhonePushToken() }
+  }
+
+  /// Best-effort hand-off of the phone token to the paired Mac's relay-hook
+  /// (personal fork). An older hook without the phone RPC just leaves this off.
+  private func uploadPhonePushToken() async {
+    guard let config, let token = phonePushToken, !token.isEmpty else { return }
+    do {
+      try await OpenCodeAPI(config: config).registerPhonePushToken(token)
+      macPhonePushReady = true
+    } catch {
+      macPhonePushReady = false
+    }
+  }
+
+  /// Hands ActivityKit's tokens to the Mac whenever they change, and drops
+  /// tokens for activities that have ended.
+  private func uploadLiveActivityTokensIfNeeded() async {
+    guard let config else { return }
+    let store = LiveActivityTokens.shared
+    let start = store.startToken
+    let current = store.activityTokens
+    let removed = lastUploadedActivityTokens.keys.filter { current[$0] == nil }
+    guard start != lastUploadedStartToken || current != lastUploadedActivityTokens else { return }
+    guard start != nil || !current.isEmpty || !removed.isEmpty else { return }
+    do {
+      try await OpenCodeAPI(config: config).setLiveActivityPushTokens(
+        startToken: start,
+        tokens: current,
+        remove: Array(removed)
+      )
+      lastUploadedStartToken = start
+      lastUploadedActivityTokens = current
+    } catch {
+      // The Mac may not have the updated hook yet; the next poll retries.
+    }
+  }
+
+  /// Asks the Mac to send a real APNs alert to this iPhone.
+  func sendMacPhoneTest() async {
+    guard let config else { return }
+    pushError = nil
+    do {
+      try await OpenCodeAPI(config: config).sendPhoneTestPush()
+      macTestSentAt = Date()
+    } catch {
+      pushError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
   }
 
   func didFailPushRegistration(_ message: String) {
