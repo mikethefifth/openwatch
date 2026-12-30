@@ -154,6 +154,8 @@ opens one directly.
 | `project.yml` | XcodeGen project (targets: Watch app, Watch widgets, iPhone app, iPhone widgets — all embedded in the iPhone app) |
 | `PhoneShared/` | Design tokens, the phone glance, Vercel usage/OAuth client and Live Activity attributes (iPhone + iPhone widgets) |
 | `docs/vercel-token-pass.md` | Token Pass usage: `/v1/credits` fields, Sign in with Vercel app + PKCE flow, API-key fallback |
+| `App/CarPlay/` | Voice-based conversational CarPlay experience: scene delegate, voice controller, speech engine |
+| `docs/carplay.md` | CarPlay entitlement request, wiring, simulator testing and device enablement |
 | `PhoneWidgets/` | iPhone Home/Lock Screen widgets and the sessions Live Activity |
 
 ### Type
