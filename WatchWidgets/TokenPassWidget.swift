@@ -56,10 +56,31 @@ struct TokenPassWatchView: View {
   let entry: WatchUsageEntry
 
   private var accent: Color { Color(hex: AccentTheme.hex) }
+  private let ok = Color(red: 0.56, green: 0.85, blue: 0.60)
+  private let warn = Color(red: 0.96, green: 0.77, blue: 0.26)
+  private let danger = Color(red: 1.0, green: 0.45, blue: 0.42)
   private var usage: WatchUsage? { entry.usage }
   private var windowFraction: Double? { usage?.windowFraction }
   private var monthlyFraction: Double? { usage?.monthlyFraction }
   private var primary: Double? { windowFraction ?? monthlyFraction }
+
+  /// Usage colour laid out along the gauge sweep: green while there is room,
+  /// amber from 70%, red near the limit. The filled arc changes colour as
+  /// usage climbs, the same thresholds as the phone widget.
+  private func gaugeGradient() -> AngularGradient {
+    AngularGradient(
+      gradient: Gradient(stops: [
+        .init(color: ok, location: 0.0),
+        .init(color: ok, location: 0.55),
+        .init(color: warn, location: 0.72),
+        .init(color: danger, location: 0.92),
+        .init(color: danger, location: 1.0),
+      ]),
+      center: .center,
+      startAngle: .degrees(-90),
+      endAngle: .degrees(270)
+    )
+  }
 
   var body: some View {
     Group {
@@ -88,14 +109,15 @@ struct TokenPassWatchView: View {
             Circle().stroke(Color.primary.opacity(0.18), lineWidth: 3.5).padding(4)
             Circle()
               .trim(from: 0, to: max(0.03, min(1, monthly)))
-              .stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+              .stroke(gaugeGradient(), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
               .rotationEffect(.degrees(-90))
               .padding(4)
           }
           Circle().stroke(Color.primary.opacity(0.14), lineWidth: 3).padding(monthlyFraction == nil ? 4 : 11)
           Circle()
             .trim(from: 0, to: max(0.03, min(1, window)))
-            .stroke(Color.primary.opacity(monthlyFraction == nil ? 1 : 0.65), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .stroke(gaugeGradient(), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .opacity(monthlyFraction == nil ? 1 : 0.8)
             .rotationEffect(.degrees(-90))
             .padding(monthlyFraction == nil ? 4 : 11)
           Text(percent(window))
@@ -122,20 +144,45 @@ struct TokenPassWatchView: View {
     .accessibilityLabel(accessibilityText)
   }
 
+  /// Corner: one arced gauge whose fill shifts green → amber → red, the % in
+  /// the centre and the metric on the curved label. When there is both a
+  /// 5-hour window and a monthly figure the label names the gauge as 5h and
+  /// the arc is the window; the monthly share rides the label.
   private var corner: some View {
-    Gauge(value: Double(min(1, max(0, primary ?? 0))), in: 0...1) {
+    let fraction = primary ?? 0
+    return Gauge(value: Double(min(1, max(0, fraction))), in: 0...1) {
       Image(systemName: "bolt.fill")
     } currentValueLabel: {
-      Text(primary.map { percent($0) } ?? "—")
-        .font(.system(size: 12, weight: .bold, design: .rounded))
-        .minimumScaleFactor(0.7)
+      VStack(spacing: 0) {
+        Text(primary.map { percent($0) } ?? "—")
+          .font(.system(size: 13, weight: .bold, design: .rounded))
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+        if usage != nil {
+          Text(windowFraction == nil ? "mo" : "5h")
+            .font(.system(size: 8, weight: .semibold, design: .rounded))
+            .opacity(0.7)
+        }
+      }
     }
     .gaugeStyle(.accessoryCircular)
-    .tint(accent)
+    .tint(gaugeGradient())
     .widgetCurvesContent()
     .widgetLabel {
-      Text(usage == nil ? "Token Pass" : "5h \(primary.map { percent($0) } ?? "—")")
+      Text(cornerLabel)
     }
+    .accessibilityLabel(accessibilityText)
+  }
+
+  private var cornerLabel: String {
+    guard let usage else { return "Token Pass" }
+    if let window = usage.windowFraction, let monthly = usage.monthlyFraction {
+      return "5h \(percent(window)) · mo \(percent(monthly))"
+    }
+    if let monthly = usage.monthlyFraction {
+      return "Monthly \(percent(monthly))"
+    }
+    return "Token Pass"
   }
 
   private var rectangular: some View {
