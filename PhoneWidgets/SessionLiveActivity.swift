@@ -144,7 +144,15 @@ private struct ActivityLockScreenView: View {
     .padding(.horizontal, OWSpace.lg)
     .padding(.vertical, OWSpace.md)
     .frame(maxWidth: .infinity, alignment: .leading)
+    .widgetURL(deepLink)
     .accessibilityElement(children: .combine)
+  }
+
+  private var deepLink: URL? {
+    if let id = state.needsYou.first?.id ?? state.working.first?.id {
+      return URL(string: "ocwatch://session/\(id)")
+    }
+    return URL(string: "ocwatch://home")
   }
 
   private var headline: String {

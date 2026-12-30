@@ -1,5 +1,8 @@
+import BackgroundTasks
 import Foundation
 import Observation
+import UIKit
+import UserNotifications
 import WidgetKit
 
 @MainActor
@@ -43,6 +46,11 @@ final class PhoneModel {
   var pendingOAuth: VercelCredential?
   var oauthTeams: [VercelTeam] = []
   var liveActivityEnabled: Bool = UserDefaults.standard.object(forKey: "phone.liveActivity.enabled") as? Bool ?? true
+  var pushAuthorization: UNAuthorizationStatus = .notDetermined
+  var phonePushToken: String? = UserDefaults.standard.string(forKey: "phone.push.token")
+  var pushBusy = false
+  var pushError: String?
+  var localTestSentAt: Date?
 
   let sync = WatchSync()
   private var verifying = false
@@ -99,11 +107,14 @@ final class PhoneModel {
       }
     }
     sync.activate()
+    PhoneRuntime.model = self
+    LiveActivityController.observePushTokens()
     if config != nil {
       Task { await verify() }
       Task { await loadNotificationsState() }
       if hasUsageKey { Task { await refreshUsage() } }
     }
+    Task { await refreshPushSettings() }
     startPolling()
     #if DEBUG
     if ProcessInfo.processInfo.environment["OC_DEMO_WIDGETS"] == "1" {
@@ -494,5 +505,93 @@ final class PhoneModel {
     if enabled && glance.connected && !glance.isClear {
       Task { await refreshNow() }
     }
+  }
+
+  // MARK: Phone notifications, background refresh
+
+  func refreshPushSettings() async {
+    let settings = await UNUserNotificationCenter.current().notificationSettings()
+    pushAuthorization = settings.authorizationStatus
+  }
+
+  /// Asks for notification permission, then registers with APNs. Delivery
+  /// from the paired Mac is described in docs/phone-push.md.
+  func enablePhoneNotifications() async {
+    guard !pushBusy else { return }
+    pushBusy = true
+    pushError = nil
+    defer { pushBusy = false }
+    do {
+      let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+      await refreshPushSettings()
+      guard granted else {
+        pushError = "Notifications are off for OpenWatch in Settings."
+        return
+      }
+      UIApplication.shared.registerForRemoteNotifications()
+    } catch {
+      pushError = error.localizedDescription
+    }
+  }
+
+  func didRegisterPushToken(_ token: String) {
+    phonePushToken = token
+    pushError = nil
+    localTestSentAt = nil
+    UserDefaults.standard.set(token, forKey: "phone.push.token")
+    pushAuthorization = .authorized
+  }
+
+  func didFailPushRegistration(_ message: String) {
+    pushError = message
+  }
+
+  /// Posts a local notification for the most interesting session three
+  /// seconds from now, to check banners and the session deep link without a
+  /// server sending anything. It carries the same `sessionID` key as a push.
+  func sendLocalTestNotification() {
+    let glance = PhoneGlanceStore.load()
+    let title: String
+    let body: String
+    let sessionID: String
+    if let need = glance.needsYou.first {
+      title = "\(need.title) needs you"
+      body = need.request
+      sessionID = need.id
+    } else if let work = glance.working.first {
+      title = work.title
+      body = work.preview ?? "Still working"
+      sessionID = work.id
+    } else {
+      title = "OpenWatch test"
+      body = "Notifications are working. Tap to open the app."
+      sessionID = ""
+    }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    content.sound = .default
+    if !sessionID.isEmpty { content.userInfo = ["sessionID": sessionID] }
+    let request = UNNotificationRequest(
+      identifier: "phone.test.\(UUID().uuidString)",
+      content: content,
+      trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+    )
+    Task {
+      do {
+        try await UNUserNotificationCenter.current().add(request)
+        localTestSentAt = Date()
+      } catch {
+        pushError = error.localizedDescription
+      }
+    }
+  }
+
+  /// Asks iOS for an opportunistic background refresh; called when the app
+  /// enters the background and again when a refresh task completes.
+  func scheduleBackgroundRefresh() {
+    let request = BGAppRefreshTaskRequest(identifier: PhoneAppDelegate.refreshTaskID)
+    request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+    try? BGTaskScheduler.shared.submit(request)
   }
 }

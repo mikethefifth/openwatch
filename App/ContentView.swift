@@ -9,6 +9,8 @@ struct ContentView: View {
   @State private var showLog = false
   @Environment(\.scenePhase) private var scenePhase
   @State private var showClearToken = false
+  @State private var showSessions = false
+  @State private var deepLinkSession: SessionLink?
 
   var body: some View {
     ZStack {
@@ -18,6 +20,8 @@ struct ContentView: View {
           hero
           if model.isConfigured {
             serverCard
+            PhoneSessionsCard { showSessions = true }
+            PhoneNotificationsCard(model: model)
             watchCard
             LiveActivityCard(model: model)
             refreshCard
@@ -49,9 +53,15 @@ struct ContentView: View {
     }
     .buttonBorderShape(.roundedRectangle(radius: 8))
     .onChange(of: scenePhase) { _, phase in
+      if phase == .background {
+        if model.isConfigured { model.scheduleBackgroundRefresh() }
+        return
+      }
       // Coming back from the background is the cheap moment to re-check every
       // stored address, so a new LAN lease reconnects without re-pairing.
-      guard phase == .active, model.isConfigured else { return }
+      guard phase == .active else { return }
+      Task { await model.refreshPushSettings() }
+      guard model.isConfigured else { return }
       Task { await model.verify() }
     }
     .onAppear {
@@ -63,12 +73,33 @@ struct ContentView: View {
       if ProcessInfo.processInfo.environment["OC_DEMO_WIDGETS"] == "1" {
         Task { await LiveActivityController.sync(.demo, enabled: true) }
       }
+      if let id = ProcessInfo.processInfo.environment["OC_OPEN_SESSION"], !id.isEmpty {
+        deepLinkSession = SessionLink(id: id)
+      }
       #endif
+      Task { await model.refreshPushSettings() }
       if model.isConfigured { Task { await model.refreshNow() } }
     }
     .sheet(isPresented: $showLog) {
       WatchLogSheet(events: model.watchEvents) {
         model.clearWatchLog()
+      }
+    }
+    .sheet(isPresented: $showSessions) {
+      PhoneSessionsView(model: model)
+    }
+    .sheet(item: $deepLinkSession) { link in
+      PhoneSessionDetailView(sessionID: link.id, config: model.config)
+    }
+    .onOpenURL { url in
+      guard url.scheme == "ocwatch" else { return }
+      if url.host == "session", let id = url.pathComponents.dropFirst().first, !id.isEmpty {
+        deepLinkSession = SessionLink(id: id)
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .openCodeSessionRequested)) { _ in
+      if let id = SessionRouter.shared.take() {
+        deepLinkSession = SessionLink(id: id)
       }
     }
   }

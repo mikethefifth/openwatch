@@ -56,6 +56,16 @@ struct SessionsWidgetView: View {
         small
       }
     }
+    .widgetURL(deepLink)
+  }
+
+  /// Tapping the widget opens the session that most needs attention, or the
+  /// newest working one.
+  private var deepLink: URL? {
+    if let id = glance.needsYou.first?.id ?? glance.working.first?.id {
+      return URL(string: "ocwatch://session/\(id)")
+    }
+    return URL(string: "ocwatch://home")
   }
 
   // MARK: Home screen

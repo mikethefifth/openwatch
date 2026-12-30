@@ -155,6 +155,7 @@ opens one directly.
 | `PhoneShared/` | Design tokens, the phone glance, Vercel usage/OAuth client and Live Activity attributes (iPhone + iPhone widgets) |
 | `docs/vercel-token-pass.md` | Token Pass usage: `/v1/credits` fields, Sign in with Vercel app + PKCE flow, API-key fallback |
 | `PhoneWidgets/` | iPhone Home/Lock Screen widgets and the sessions Live Activity |
+| `docs/phone-push.md` | Phone notifications, session screen, deep links, background refresh and Live Activity push payloads |
 
 ### Type
 
