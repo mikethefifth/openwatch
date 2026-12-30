@@ -19,7 +19,9 @@ struct ContentView: View {
           if model.isConfigured {
             serverCard
             watchCard
+            LiveActivityCard(model: model)
             refreshCard
+            VercelUsageCard(model: model)
             appearanceCard
             if let token = model.pushToken {
               pushCard(token)
@@ -58,7 +60,11 @@ struct ContentView: View {
         Task { await model.restoreFromWatch() }
       }
       if ProcessInfo.processInfo.environment["OC_DEMO_LOG"] == "1" { showLog = true }
+      if ProcessInfo.processInfo.environment["OC_DEMO_WIDGETS"] == "1" {
+        Task { await LiveActivityController.sync(.demo, enabled: true) }
+      }
       #endif
+      if model.isConfigured { Task { await model.refreshNow() } }
     }
     .sheet(isPresented: $showLog) {
       WatchLogSheet(events: model.watchEvents) {

@@ -78,8 +78,11 @@ targets:
     sources:
       - path: App
       - path: Shared
+      - path: PhoneShared
     dependencies:
       - target: OCWatch
+        embed: true
+      - target: OCPhoneWidgets
         embed: true
     settings:
       base:
@@ -91,8 +94,44 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Scan the pairing QR code from OpenCode on your computer.
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    entitlements:
+      path: App/OCWatchPhone.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.freddymurrays.ocwatch
+  OCPhoneWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PhoneWidgets
+      - path: Shared
+      - path: PhoneShared
+    info:
+      path: PhoneWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: OpenWatch
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSSupportsLiveActivities: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.freddymurrays.ocwatch.widgets
+        PRODUCT_NAME: OCPhoneWidgets
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "6.0"
+    entitlements:
+      path: PhoneWidgets/OCPhoneWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.freddymurrays.ocwatch
 schemes:
   OCWatchPhone:
     build:

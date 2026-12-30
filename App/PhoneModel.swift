@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 @MainActor
 @Observable
@@ -34,15 +35,23 @@ final class PhoneModel {
   var restoring = false
   var restoreError: String?
   var cadence: RefreshCadence = .current
+  var usage: VercelUsage?
+  var usageBusy = false
+  var usageError: String?
+  var usageKeyDraft = ""
+  var liveActivityEnabled: Bool = UserDefaults.standard.object(forKey: "phone.liveActivity.enabled") as? Bool ?? true
 
   let sync = WatchSync()
   private var verifying = false
   private var relayCache: (WatchSnapshot, Date)?
+  private var pollTask: Task<Void, Never>?
+  private var lastUsageFetch: Date?
 
   init() {
     config = ServerStore.load()
     watchEvents = WatchEventLog.load()
     cadence = .current
+    usage = VercelUsageStore.load()
     #if DEBUG
     if watchEvents.isEmpty, ProcessInfo.processInfo.environment["OC_DEMO_LOG"] == "1" {
       watchEvents = [
@@ -90,7 +99,18 @@ final class PhoneModel {
     if config != nil {
       Task { await verify() }
       Task { await loadNotificationsState() }
+      if hasUsageKey { Task { await refreshUsage() } }
     }
+    startPolling()
+    #if DEBUG
+    if ProcessInfo.processInfo.environment["OC_DEMO_WIDGETS"] == "1" {
+      let demo = PhoneGlance.demo
+      PhoneGlanceStore.save(demo)
+      VercelUsageStore.save(.demo)
+      usage = .demo
+      WidgetCenter.shared.reloadAllTimelines()
+    }
+    #endif
   }
 
   var isConfigured: Bool { config != nil }
@@ -107,8 +127,10 @@ final class PhoneModel {
       ServerStore.save(resolved.config)
       sync.send(resolved.config)
       sentToWatchAt = Date()
+      await refreshNow()
     } else {
       status = .failed("Couldn’t reach \(config.displayAddress)")
+      markOffline()
     }
   }
 
@@ -177,6 +199,9 @@ final class PhoneModel {
     info = nil
     status = .idle
     sentToWatchAt = nil
+    PhoneGlanceStore.clear()
+    WidgetCenter.shared.reloadAllTimelines()
+    Task { await LiveActivityController.endAll() }
   }
 
   /// The Watch asks for this over WatchConnectivity. A short cache keeps a
@@ -303,4 +328,99 @@ final class PhoneModel {
   }
 
   var opencodePairCommand: String { "opencode pair" }
+
+  // MARK: Widgets, Live Activity and Vercel Token Pass
+
+  /// The phone's own read of the same snapshot the Watch shows, written to
+  /// the app group for the home/lock-screen widgets and the Live Activity.
+  func refreshNow() async {
+    guard let config else { return }
+    do {
+      let result = try await SnapshotService.load(config: config)
+      if result.config != config {
+        self.config = result.config
+        ServerStore.save(result.config)
+      }
+      let glance = PhoneGlance.build(from: result.snapshot, serverName: result.config.displayName, connected: true)
+      PhoneGlanceStore.save(glance)
+      WidgetCenter.shared.reloadAllTimelines()
+      await LiveActivityController.sync(glance, enabled: liveActivityEnabled)
+    } catch {
+      markOffline()
+    }
+  }
+
+  private func markOffline() {
+    var glance = PhoneGlanceStore.load()
+    guard glance.updatedAt != .distantPast, glance.connected else { return }
+    glance.connected = false
+    PhoneGlanceStore.save(glance)
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  private func startPolling() {
+    guard pollTask == nil else { return }
+    pollTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(20))
+        guard let self, self.config != nil else { continue }
+        await self.refreshNow()
+        if self.hasUsageKey, Date().timeIntervalSince(self.lastUsageFetch ?? .distantPast) > 55 {
+          await self.refreshUsage()
+        }
+      }
+    }
+  }
+
+  var hasUsageKey: Bool { VercelKeyStore.load() != nil }
+
+  func saveUsageKey() async {
+    let key = usageKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !key.isEmpty else { return }
+    guard VercelKeyStore.save(key) else {
+      usageError = "Couldn’t save the key to the Keychain"
+      return
+    }
+    usageKeyDraft = ""
+    await refreshUsage()
+  }
+
+  func clearUsageKey() {
+    VercelKeyStore.clear()
+    VercelUsageStore.clear()
+    usage = nil
+    usageError = nil
+    lastUsageFetch = nil
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  func refreshUsage() async {
+    guard let key = VercelKeyStore.load() else {
+      usage = nil
+      return
+    }
+    guard !usageBusy else { return }
+    usageBusy = true
+    usageError = nil
+    defer { usageBusy = false }
+    do {
+      let fresh = try await VercelUsageClient.fetch(apiKey: key)
+      usage = fresh
+      lastUsageFetch = Date()
+      VercelUsageStore.save(fresh)
+      WidgetCenter.shared.reloadAllTimelines()
+    } catch {
+      usageError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    }
+  }
+
+  func setLiveActivity(_ enabled: Bool) {
+    liveActivityEnabled = enabled
+    UserDefaults.standard.set(enabled, forKey: "phone.liveActivity.enabled")
+    let glance = PhoneGlanceStore.load()
+    Task { await LiveActivityController.sync(glance, enabled: enabled) }
+    if enabled && glance.connected && !glance.isClear {
+      Task { await refreshNow() }
+    }
+  }
 }
