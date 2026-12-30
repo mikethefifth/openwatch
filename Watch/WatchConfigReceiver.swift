@@ -1,5 +1,6 @@
 import Foundation
 import WatchConnectivity
+import WidgetKit
 
 /// Receives the paired server the iPhone app hands over. The watch keeps its
 /// own copy and talks to the server directly from then on.
@@ -65,6 +66,14 @@ final class WatchConfigReceiver: NSObject {
     AccentStore.shared.set(hex)
   }
 
+  /// Token Pass numbers for the Watch complication; stored in the Watch's app
+  /// group and picked up on the next timeline reload.
+  private func adoptUsage(_ data: Data) {
+    guard let usage = try? JSONDecoder().decode(WatchUsage.self, from: data) else { return }
+    WidgetBridge.saveUsage(usage)
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+
   private func adoptCadence(_ seconds: Int) {
     guard let cadence = RefreshCadence(rawValue: seconds) else { return }
     RefreshCadence.save(cadence)
@@ -82,10 +91,12 @@ extension WatchConfigReceiver: WCSessionDelegate {
     let data = applicationContext["config"] as? Data
     let cadence = applicationContext["cadence"] as? Int
     let accent = applicationContext["accent"] as? String
+    let usage = applicationContext["usage"] as? Data
     Task { @MainActor in
       if let data { self.adopt(data) }
       if let cadence { self.adoptCadence(cadence) }
       if let accent { self.adoptAccent(accent) }
+      if let usage { self.adoptUsage(usage) }
     }
   }
 
@@ -93,10 +104,12 @@ extension WatchConfigReceiver: WCSessionDelegate {
     let data = userInfo["config"] as? Data
     let cadence = userInfo["cadence"] as? Int
     let accent = userInfo["accent"] as? String
+    let usage = userInfo["usage"] as? Data
     Task { @MainActor in
       if let data { self.adopt(data) }
       if let cadence { self.adoptCadence(cadence) }
       if let accent { self.adoptAccent(accent) }
+      if let usage { self.adoptUsage(usage) }
     }
   }
 
@@ -127,10 +140,12 @@ extension WatchConfigReceiver: WCSessionDelegate {
     let data = message["config"] as? Data
     let cadence = message["cadence"] as? Int
     let accent = message["accent"] as? String
+    let usage = message["usage"] as? Data
     Task { @MainActor in
       if let data { self.adopt(data) }
       if let cadence { self.adoptCadence(cadence) }
       if let accent { self.adoptAccent(accent) }
+      if let usage { self.adoptUsage(usage) }
     }
   }
 }

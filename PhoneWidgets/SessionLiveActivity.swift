@@ -5,9 +5,7 @@ import WidgetKit
 struct SessionLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: SessionActivityAttributes.self) { context in
-      ActivityLockScreenView(context: context)
-        .activityBackgroundTint(OWColor.canvas)
-        .activitySystemActionForegroundColor(OWColor.textPrimary)
+      SessionActivityContent(context: context)
     } dynamicIsland: { context in
       let state = context.state
       return DynamicIsland {
@@ -58,6 +56,10 @@ struct SessionLiveActivity: Widget {
       }
       .keylineTint(state.needsYou.isEmpty ? OWColor.success : OWColor.accent)
     }
+    // Also render a compact layout in the Apple Watch Smart Stack, where iOS
+    // mirrors this Live Activity. Tapping it there launches the Watch app
+    // (see WKSupportsLiveActivityLaunchAttributesTypes in project.yml).
+    .supplementalActivityFamilies([.small])
   }
 
   private func expandedHeadline(_ state: SessionActivityAttributes.ContentState) -> String {
@@ -86,6 +88,82 @@ struct SessionLiveActivity: Widget {
         }
       }
     }
+  }
+}
+
+/// Chooses the Smart Stack layout when iOS mirrors the activity to Apple
+/// Watch, and the Lock Screen layout everywhere else.
+private struct SessionActivityContent: View {
+  @Environment(\.activityFamily) private var activityFamily
+  let context: ActivityViewContext<SessionActivityAttributes>
+
+  var body: some View {
+    if activityFamily == .small {
+      SmartStackActivityView(context: context)
+        .activityBackgroundTint(OWColor.canvas)
+    } else {
+      ActivityLockScreenView(context: context)
+        .activityBackgroundTint(OWColor.canvas)
+        .activitySystemActionForegroundColor(OWColor.textPrimary)
+    }
+  }
+}
+
+/// Compact Smart Stack card for Apple Watch.
+private struct SmartStackActivityView: View {
+  let context: ActivityViewContext<SessionActivityAttributes>
+
+  private var state: SessionActivityAttributes.ContentState { context.state }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: OWSpace.sm) {
+      ZStack {
+        Circle()
+          .fill((state.needsYou.isEmpty ? OWColor.success : OWColor.accent).opacity(0.18))
+          .frame(width: 34, height: 34)
+        Image(systemName: state.needsYou.isEmpty ? "terminal.fill" : "hand.raised.fill")
+          .font(.system(size: 14, weight: .semibold))
+          .foregroundStyle(state.needsYou.isEmpty ? OWColor.success : OWColor.accent)
+      }
+      VStack(alignment: .leading, spacing: 1) {
+        Text(headline)
+          .font(OWType.rounded(.body, .semibold))
+          .foregroundStyle(OWColor.textPrimary)
+          .lineLimit(1)
+        if let detail {
+          Text(detail)
+            .font(OWType.text(.caption))
+            .foregroundStyle(OWColor.textSecondary)
+            .lineLimit(1)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, OWSpace.sm)
+    .padding(.vertical, OWSpace.xs)
+    .widgetURL(deepLink)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var headline: String {
+    if state.needsYou.count == 1 { return "1 needs you" }
+    if state.needsYou.count > 1 { return "\(state.needsYou.count) need you" }
+    if state.working.isEmpty { return "All clear" }
+    if state.working.count == 1 { return "1 working" }
+    return "\(state.working.count) working"
+  }
+
+  private var detail: String? {
+    if let need = state.needsYou.first { return "\(need.title) · \(need.request)" }
+    if let work = state.working.first { return work.title }
+    return nil
+  }
+
+  private var deepLink: URL? {
+    if let id = state.needsYou.first?.id ?? state.working.first?.id {
+      return URL(string: "ocwatch://session/\(id)")
+    }
+    return URL(string: "ocwatch://home")
   }
 }
 

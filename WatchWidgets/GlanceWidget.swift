@@ -5,6 +5,7 @@ import SwiftUI
 struct OCWatchWidgets: WidgetBundle {
   var body: some Widget {
     GlanceWidget()
+    TokenPassWatchWidget()
   }
 }
 

@@ -87,6 +87,23 @@ final class WatchSync: NSObject {
     session.transferUserInfo(payload)
   }
 
+  /// Hands the Token Pass snapshot to the Watch for its complication. Sent as
+  /// user info so it queues while the Watch is away and never blocks the app.
+  /// `lastSentUsage` skips identical re-sends from the 20 s poll.
+  private var lastSentUsage: WatchUsage?
+  func sendUsage(_ usage: WatchUsage, force: Bool = false) {
+    guard force || usage != lastSentUsage else { return }
+    guard let session, session.activationState == .activated,
+          session.isPaired, session.isWatchAppInstalled,
+          let data = try? JSONEncoder().encode(usage) else { return }
+    lastSentUsage = usage
+    let payload: [String: Any] = ["usage": data]
+    if session.isReachable {
+      session.sendMessage(payload, replyHandler: nil)
+    }
+    session.transferUserInfo(payload)
+  }
+
   func send(_ config: ServerConfig) {
     pending = config
     guard let session, session.activationState == .activated else { return }

@@ -19,6 +19,29 @@ struct WatchGlance: Codable, Equatable, Sendable {
   }
 }
 
+/// Token Pass numbers the iPhone sends to the Watch, so the Token Pass
+/// complication can draw the same rings without calling Vercel or holding a
+/// key. Numbers only — no credential ever leaves the phone.
+struct WatchUsage: Codable, Equatable, Sendable {
+  var windowUsedUSD: Double?
+  var windowLimitUSD: Double?
+  var windowResetsAt: Date?
+  var monthlyFraction: Double?
+  var monthlyRemainingUSD: Double?
+  var monthlyGrantUSD: Double?
+  var monthlyResetsAt: Date?
+  var hasPass: Bool = false
+  var updatedAt: Date = .distantPast
+
+  var windowFraction: Double? {
+    guard let used = windowUsedUSD, let limit = windowLimitUSD, limit > 0 else { return nil }
+    return min(1, max(0, used / limit))
+  }
+
+  var hasData: Bool { hasPass || windowFraction != nil || monthlyFraction != nil }
+  var isFresh: Bool { updatedAt != .distantPast }
+}
+
 /// The Watch app and its WidgetKit extension share one container. The glance
 /// record is small and contains no secret; the server config (including the
 /// pairing token) is mirrored only so the complication can refresh on its own.
@@ -26,6 +49,7 @@ struct WatchGlance: Codable, Equatable, Sendable {
 enum WidgetBridge {
   static let appGroup = "group.com.freddymurrays.ocwatch"
   private static let glanceKey = "watch.glance"
+  private static let usageKey = "watch.usage"
 
   private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
@@ -42,4 +66,16 @@ enum WidgetBridge {
     return glance
   }
 
+  static func saveUsage(_ usage: WatchUsage) {
+    guard let data = try? JSONEncoder().encode(usage) else { return }
+    defaults?.set(data, forKey: usageKey)
+  }
+
+  static func usage() -> WatchUsage? {
+    guard let data = defaults?.data(forKey: usageKey),
+          let usage = try? JSONDecoder().decode(WatchUsage.self, from: data) else {
+      return nil
+    }
+    return usage
+  }
 }

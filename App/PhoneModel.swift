@@ -148,6 +148,7 @@ final class PhoneModel {
       await refreshNow()
       await uploadPhonePushToken()
       await uploadLiveActivityTokensIfNeeded()
+      if let usage { sync.sendUsage(WatchUsage(usage), force: true) }
     } else {
       status = .failed("Couldn’t reach \(config.displayAddress)")
       markOffline()
@@ -496,6 +497,7 @@ final class PhoneModel {
       lastUsageFetch = Date()
       VercelUsageStore.save(fresh)
       WidgetCenter.shared.reloadAllTimelines()
+      sync.sendUsage(WatchUsage(fresh))
     } catch VercelOAuthError.reauthRequired {
       VercelCredentialStore.clear()
       VercelUsageStore.clear()
