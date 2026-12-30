@@ -26,7 +26,9 @@ final class WatchSync: NSObject {
   var onEvents: (([WatchEvent]) -> Void)?
   var onPushToken: ((String) -> Void)?
   var onAccent: ((String) -> Void)?
-  var snapshotProvider: (() async -> Data?)?
+  /// Returns the encoded WatchSnapshot and, when available, the phone's
+  /// resolved ServerConfig so the Watch can talk to whichever address works.
+  var snapshotProvider: (() async -> (snapshot: Data, config: Data?)?)?
   private var pending: ServerConfig?
   private var session: WCSession? { WCSession.isSupported() ? .default : nil }
 
@@ -180,8 +182,10 @@ extension WatchSync: WCSessionDelegate {
         self.deliver(config)
       }
       if wantsSnapshot {
-        if let data = await self.snapshotProvider?() {
-          reply.call(["snapshot": data])
+        if let relayed = await self.snapshotProvider?() {
+          var payload: [String: Any] = ["snapshot": relayed.snapshot]
+          if let config = relayed.config { payload["config"] = config }
+          reply.call(payload)
         } else {
           reply.call(["error": "unavailable"])
         }

@@ -227,14 +227,18 @@ final class PhoneModel {
 
   /// The Watch asks for this over WatchConnectivity. A short cache keeps a
   /// 15s Watch cadence from turning into a full server read every time.
-  private func relaySnapshotData() async -> Data? {
+  private func relaySnapshotData() async -> (snapshot: Data, config: Data?)? {
     guard let config else { return nil }
-    if let (cached, at) = relayCache, Date().timeIntervalSince(at) < 8 {
-      return try? JSONEncoder().encode(cached)
+    if let (cached, at) = relayCache, Date().timeIntervalSince(at) < 8,
+       let data = try? JSONEncoder().encode(cached) {
+      return (data, try? JSONEncoder().encode(config))
     }
     guard let result = try? await SnapshotService.load(config: config) else { return nil }
     relayCache = (result.snapshot, Date())
-    return try? JSONEncoder().encode(result.snapshot)
+    guard let data = try? JSONEncoder().encode(result.snapshot) else { return nil }
+    // Hand over the resolved config (working address first) so the Watch's
+    // direct actions use the route the phone just proved.
+    return (data, try? JSONEncoder().encode(result.config))
   }
 
   func setNotifications(_ enabled: Bool) {

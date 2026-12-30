@@ -214,9 +214,20 @@ final class WatchModel {
     if PhoneRelay.shared.isReachable {
       WatchEventLog.trace("relay ask")
       if let relayed = await PhoneRelay.shared.snapshot() {
-        WatchEventLog.trace("relay reply", detail: "\(relayed.snapshots.count) sessions")
-        self.api = OpenCodeAPI(config: config)
-        apply(relayed, viaPhone: true)
+        WatchEventLog.trace("relay reply", detail: "\(relayed.snapshot.snapshots.count) sessions")
+        // The phone just proved which server address works (away from home
+        // that is the remote tunnel URL, which this Watch may not have stored
+        // yet). Adopt its resolved config so direct actions — approve, reply,
+        // start a session — use the same route instead of the stale LAN one.
+        var effective = config
+        if let data = relayed.config,
+           let relayedConfig = try? JSONDecoder().decode(ServerConfig.self, from: data),
+           relayedConfig != config {
+          persist(relayedConfig)
+          effective = relayedConfig
+        }
+        self.api = OpenCodeAPI(config: effective)
+        apply(relayed.snapshot, viaPhone: true)
         return
       }
       WatchEventLog.trace("relay miss")

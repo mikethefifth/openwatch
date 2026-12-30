@@ -1,6 +1,16 @@
 import Foundation
 import WatchConnectivity
 
+/// What the phone sends back to the Watch over WatchConnectivity: the
+/// snapshot, plus the phone's own resolved server config so the Watch learns
+/// whichever address actually works (for example a remote tunnel URL while
+/// away from home). The config is the same one the Watch already stores in
+/// its Keychain; it never leaves the encrypted WatchConnectivity channel.
+struct RelayedSnapshot: Sendable {
+  var snapshot: WatchSnapshot
+  var config: Data?
+}
+
 /// Asks the paired iPhone for a snapshot over WatchConnectivity. The Watch
 /// keeps its direct client for the moment the phone is away or does not answer.
 @MainActor
@@ -14,7 +24,7 @@ final class PhoneRelay {
   /// inside a main-actor method inherits that isolation, and Swift 6 then
   /// asserts the executor in the runtime and traps with EXC_BREAKPOINT
   /// (dispatch_assert_queue_fail) the moment the phone replies.
-  nonisolated func snapshot() async -> WatchSnapshot? {
+  nonisolated func snapshot() async -> RelayedSnapshot? {
     guard watchSessionReachable() else { return nil }
     let session = WCSession.default
     return await withCheckedContinuation { continuation in
@@ -25,11 +35,14 @@ final class PhoneRelay {
           box.finish(nil)
           return
         }
-        box.finish(snapshot)
+        box.finish(RelayedSnapshot(snapshot: snapshot, config: reply["config"] as? Data))
       }, errorHandler: { _ in
         box.finish(nil)
       })
-      DispatchQueue.global().asyncAfter(deadline: .now() + 4) {
+      // The phone may have to make several server round trips over cellular
+      // before it can answer; give it enough time rather than dropping to a
+      // direct path that may not have a route.
+      DispatchQueue.global().asyncAfter(deadline: .now() + 8) {
         box.finish(nil)
       }
     }
@@ -45,13 +58,13 @@ private func watchSessionReachable() -> Bool {
 private final class SnapshotReply: @unchecked Sendable {
   private let lock = NSLock()
   private var done = false
-  private let continuation: CheckedContinuation<WatchSnapshot?, Never>
+  private let continuation: CheckedContinuation<RelayedSnapshot?, Never>
 
-  init(_ continuation: CheckedContinuation<WatchSnapshot?, Never>) {
+  init(_ continuation: CheckedContinuation<RelayedSnapshot?, Never>) {
     self.continuation = continuation
   }
 
-  func finish(_ value: WatchSnapshot?) {
+  func finish(_ value: RelayedSnapshot?) {
     lock.lock()
     if done {
       lock.unlock()
