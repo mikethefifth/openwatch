@@ -24,7 +24,7 @@ struct WatchGlance: Codable, Equatable, Sendable {
 /// pairing token) is mirrored only so the complication can refresh on its own.
 /// It stays inside the app's group container on the Watch.
 enum WidgetBridge {
-  static let appGroup = "group.com.jakedowns.ocwatch"
+  static let appGroup = "group.com.freddymurrays.ocwatch"
   private static let glanceKey = "watch.glance"
 
   private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }

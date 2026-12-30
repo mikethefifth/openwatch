@@ -9,7 +9,7 @@ enum AccentTheme {
   static let presets = ["#FAB283", "#F5C542", "#7ED9A7", "#6FC3F7", "#B49CFF", "#FF8FA3", "#FF6B6B", "#E6E6E6"]
 
   private static let key = "app.accent.v1"
-  private static let group = "group.com.jakedowns.ocwatch"
+  private static let group = "group.com.freddymurrays.ocwatch"
 
   private static var groupDefaults: UserDefaults? { UserDefaults(suiteName: group) }
 

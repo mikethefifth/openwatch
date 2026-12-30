@@ -1,6 +1,6 @@
 name: OCWatch
 options:
-  bundleIdPrefix: com.jakedowns
+  bundleIdPrefix: com.freddymurrays
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "18.0"
@@ -23,12 +23,12 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jakedowns.ocwatch.watchkitapp
+        PRODUCT_BUNDLE_IDENTIFIER: com.freddymurrays.ocwatch.watchkitapp
         PRODUCT_NAME: OpenWatch
         TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_WKApplication: YES
-        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.jakedowns.ocwatch
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.freddymurrays.ocwatch
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
         INFOPLIST_KEY_CFBundleDisplayName: OpenWatch
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
@@ -39,7 +39,7 @@ targets:
       path: Watch/OCWatch.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.jakedowns.ocwatch
+          - group.com.freddymurrays.ocwatch
         aps-environment: development
     dependencies:
       - target: OCWatchWidgets
@@ -60,7 +60,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jakedowns.ocwatch.watchkitapp.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.freddymurrays.ocwatch.watchkitapp.widgets
         PRODUCT_NAME: OCWatchWidgets
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "4"
@@ -71,7 +71,7 @@ targets:
       path: WatchWidgets/OCWatchWidgets.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.jakedowns.ocwatch
+          - group.com.freddymurrays.ocwatch
   OCWatchPhone:
     type: application
     platform: iOS
@@ -83,7 +83,7 @@ targets:
         embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jakedowns.ocwatch
+        PRODUCT_BUNDLE_IDENTIFIER: com.freddymurrays.ocwatch
         PRODUCT_NAME: OpenWatch
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES

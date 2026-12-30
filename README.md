@@ -193,7 +193,7 @@ directory's service graph on the server.
 The `OCWatchWidgets` extension ships accessory circular, rectangular, inline and
 corner families. Long-press the watch face → **Edit** → **Complications**, or find
 **OpenCode** in the Smart Stack. It is fed by a small glance record in the app
-group (`group.com.jakedowns.ocwatch`), written by the Watch app after every poll.
+group (`group.com.freddymurrays.ocwatch`), written by the Watch app after every poll.
 The widget itself does no networking; the app calls `WidgetCenter` to reload the
 timeline. Tapping it opens the session that needs you (or Home).
 

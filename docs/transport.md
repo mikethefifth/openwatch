@@ -71,7 +71,7 @@ topic to match the receiving app’s bundle ID. The options are:
 
 ### A. Second relay deployment (watch topic)
 
-Deploy the same Worker with `APNS_TOPIC=com.jakedowns.ocwatch.watchkitapp` and
+Deploy the same Worker with `APNS_TOPIC=com.freddymurrays.ocwatch.watchkitapp` and
 `environment=development` for the sandbox. The Watch registers its own APNs token,
 and pairs its callback with the server plugin using its own key.
 
