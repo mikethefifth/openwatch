@@ -245,7 +245,9 @@ struct PhoneSessionDetailView: View {
   }
 
   private var composer: some View {
-    HStack(alignment: .center, spacing: 4) {
+    // Bottom-aligned like Messages: as the field grows to several lines the
+    // send button stays at the bottom, within thumb reach.
+    HStack(alignment: .bottom, spacing: 4) {
       TextField("Message", text: $draft, axis: .vertical)
         .lineLimit(1...5)
         .font(.body)
