@@ -1,13 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// Phone chat screen for one session, opened from SESSIONS, notifications and
-/// `ocwatch://session/<id>`. Deep links from the phone's Live Activity hop
-/// straight to the OpenCode app instead (see ContentView).
+/// Phone chat screen for one session, shown as the main agent view and picked
+/// from the session sidebar, notifications and `ocwatch://session/<id>`. Deep
+/// links from the phone's Live Activity hop straight to the OpenCode app
+/// instead (see ContentView).
 struct PhoneSessionDetailView: View {
   let sessionID: String
   let config: ServerConfig?
   var initial: SessionSnapshot?
+  var onOpenSessions: (() -> Void)? = nil
 
   @State private var snapshot: SessionSnapshot?
   @State private var messages: [TranscriptMessage] = []
@@ -121,6 +123,11 @@ struct PhoneSessionDetailView: View {
 
   @ToolbarContentBuilder
   private var toolbarContent: some ToolbarContent {
+    if let onOpenSessions {
+      ToolbarItem(placement: .topBarLeading) {
+        SidebarMenuButton(action: onOpenSessions)
+      }
+    }
     ToolbarItemGroup(placement: .topBarTrailing) {
       if snapshot?.state == .working {
         Button {
@@ -234,7 +241,13 @@ struct PhoneSessionDetailView: View {
   private var promptDeliveryBinding: Binding<PromptDelivery> {
     Binding(
       get: { promptDelivery },
-      set: { promptDeliveryRaw = $0.rawValue }
+      set: { chosen in
+        promptDeliveryRaw = chosen.rawValue
+        // Long-press → pick Steer or Queue sends straight away with that
+        // method. Selecting is the whole gesture; no second tap on the button.
+        guard canSend else { return }
+        Task { await send(deliveryOverride: chosen) }
+      }
     )
   }
 
@@ -942,7 +955,7 @@ struct PhoneSessionDetailView: View {
     }
   }
 
-  private func send() async {
+  private func send(deliveryOverride: PromptDelivery? = nil) async {
     guard let api else { return }
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, !sending else { return }
@@ -951,7 +964,7 @@ struct PhoneSessionDetailView: View {
     draft = ""
     defer { sending = false }
     do {
-      let delivery: PromptDelivery = showsDeliveryChoice ? promptDelivery : .steer
+      let delivery: PromptDelivery = deliveryOverride ?? (showsDeliveryChoice ? promptDelivery : .steer)
       _ = try await api.prompt(sessionID: sessionID, text: text, delivery: delivery)
       await refreshMessages()
     } catch {
