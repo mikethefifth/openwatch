@@ -862,9 +862,35 @@ struct PhoneSessionDetailView: View {
       _ = try await api.prompt(sessionID: sessionID, text: text, delivery: delivery)
       await refreshMessages()
     } catch {
-      draft = text
-      errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+      // A request can fail after the server already accepted the prompt — a
+      // timeout on the way back is the usual one over a tunnel. Restoring the
+      // draft then leaves the sent text sitting in the field as if it never
+      // went. Ask the server whether the message landed before putting it back.
+      let landed = await promptAccepted(api: api, text: text)
+      if !landed {
+        draft = text
+        errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+      }
+      await refreshMessages()
     }
+  }
+
+  /// True when a user message with this text has just arrived on the server.
+  private func promptAccepted(api: OpenCodeAPI, text: String) async -> Bool {
+    let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let freshAfter = Date().addingTimeInterval(-180).timeIntervalSince1970 * 1000
+    for attempt in 0..<3 {
+      if let latest = try? await api.messages(sessionID: sessionID, limit: 10),
+         latest.contains(where: { message in
+           message.type == "user"
+             && message.plainText.trimmingCharacters(in: .whitespacesAndNewlines) == wanted
+             && (message.time?.created ?? 0) >= freshAfter
+         }) {
+        return true
+      }
+      if attempt < 2 { try? await Task.sleep(for: .milliseconds(400)) }
+    }
+    return false
   }
 
   // MARK: Polling
