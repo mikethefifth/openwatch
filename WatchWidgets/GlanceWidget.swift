@@ -80,7 +80,7 @@ struct GlanceView: View {
     ZStack {
       AccessoryWidgetBackground()
       VStack(spacing: 0) {
-        Image(systemName: entry.glance.needsYou > 0 ? "hand.raised.fill" : "terminal.fill")
+        Image(systemName: entry.glance.needsYou > 0 ? "hand.raised.fill" : "leaf.fill")
           .font(.system(size: 11, weight: .semibold))
         Text(entry.glance.needsYou > 0 ? "\(entry.glance.needsYou)" : "OK")
           .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -93,7 +93,7 @@ struct GlanceView: View {
   private var rectangular: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 3) {
-        Image(systemName: "terminal.fill").font(.system(size: 9))
+        Image(systemName: "leaf.fill").font(.system(size: 9))
         Text("OPENCODE").font(.system(size: 9, weight: .semibold, design: .monospaced))
       }
       .foregroundStyle(accent)
@@ -113,17 +113,19 @@ struct GlanceView: View {
   }
 
   private var corner: some View {
-    Gauge(value: Double(min(entry.glance.needsYou, 9)), in: 0...9) {
-      Image(systemName: "hand.raised.fill")
-    } currentValueLabel: {
-      Text("\(entry.glance.needsYou)")
-        .font(.system(size: 13, weight: .bold, design: .rounded))
+    ZStack {
+      AccessoryWidgetBackground()
+      VStack(spacing: 0) {
+        Image(systemName: entry.glance.needsYou > 0 ? "hand.raised.fill" : "leaf.fill")
+          .font(.system(size: 11, weight: .semibold))
+        Text(entry.glance.needsYou > 0 ? "\(entry.glance.needsYou)" : "OK")
+          .font(.system(size: 16, weight: .bold, design: .rounded))
+      }
+      .foregroundStyle(entry.glance.needsYou > 0 ? accent : ok)
     }
-    .gaugeStyle(.accessoryCircular)
-    .tint(accent)
-    .widgetCurvesContent()
     .widgetLabel {
       Text(entry.glance.headline)
     }
+    .widgetAccentable()
   }
 }

@@ -712,7 +712,12 @@ final class WatchModel {
     }
   }
 
-  func send(_ text: String, attachment: OpenCodeAPI.PromptAttachment? = nil, to session: SessionSummary) async -> Bool {
+  func send(
+    _ text: String,
+    attachment: OpenCodeAPI.PromptAttachment? = nil,
+    delivery: PromptDelivery = .steer,
+    to session: SessionSummary
+  ) async -> Bool {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     // A sketch on its own is a complete message; the server takes an empty
     // text field when a file is attached.
@@ -725,7 +730,8 @@ final class WatchModel {
       try await api.prompt(
         sessionID: session.id,
         text: trimmed,
-        attachments: attachment.map { [$0] } ?? []
+        attachments: attachment.map { [$0] } ?? [],
+        delivery: delivery
       )
       WatchEventLog.trace("reply ok")
       WKInterfaceDevice.current().play(.success)

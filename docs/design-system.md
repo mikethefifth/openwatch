@@ -72,8 +72,10 @@ Semantic roles, not sandwiches of literal colours:
 | `canvas` | `#121212` | Screen and widget background |
 | `surface` | `#1C1C1C` | Cards |
 | `textPrimary` | `#F2F2F2` | Headlines, titles |
+| `bodyText` | `#D9D9D9` | Assistant prose in the phone chat view |
 | `textSecondary` | `#9E9E9E` | Supporting copy |
 | `textTertiary` | `#6B6B6B` | Timestamps, labels that sit back |
+| `userBubble` | `#282727` | User prompt bubble (neutral, not accent-coloured) |
 | `accent` | user's accent (default `#FAB283`) | Brand, "needs you" |
 | `success` | `#8FD99A` | Working, healthy usage |
 | `warning` | `#F5C542` | Usage at 70%+ |
@@ -83,6 +85,15 @@ Semantic roles, not sandwiches of literal colours:
 Status colour is never the only signal: needs-you rows differ by icon and
 text as well, so colour-blind users and monochrome Lock Screen widgets still
 read them.
+
+## Icon
+
+The app mark is two overlapping rings — accent and success — whose
+intersection forms a leaf, with two smaller leaves on the stem. It is drawn
+from circular geometry only: `scripts/make-icon.swift` renders the iPhone and
+Watch app icons, and `OpenWatchMark` draws the same mark in-app on dark
+surfaces. The mark stays inside the circular Watch icon mask. No terminal
+prompt glyph and no wordmark inside the icon.
 
 ## Widgets (HIG)
 
@@ -110,13 +121,17 @@ read them.
 
 ## Live Activity
 
-- One activity. It starts only when something is working or waiting and ends
-  when everything is clear.
+- One activity. It starts when something is working or waiting. When
+  everything finishes it switches to the "All clear" state and lingers for 15
+  minutes (`LiveActivityController.clearLinger`) so there is time to notice
+  the result, then ends itself; a new run inside that window resumes the same
+  activity. Disabling the setting, unpairing or losing the server ends it
+  immediately.
 - **Quiet by default:** no wordmark, no "updated N ago" footer, no icon chips,
   no status dots. A status kicker (state icon + `NEEDS YOU` / `WORKING` /
   `ALL CLEAR` / `OFFLINE`), one headline, and the single most important item —
   plus a one-line "+N more" if there are others. Server name sits quietly
-  top-right in tertiary. Rows use a small state glyph (hand / terminal), never
+  top-right in tertiary. Rows use a small state glyph (hand / leaf), never
   a coloured dot.
 - Lock Screen: kicker row, `.metric` rounded headline ("2 sessions need you",
   "1 session working", "All clear"), then the top need (title + request) with

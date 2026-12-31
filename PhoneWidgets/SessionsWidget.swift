@@ -107,7 +107,7 @@ struct SessionsWidgetView: View {
 
       VStack(alignment: .leading, spacing: OWSpace.sm) {
         let rows = Array((glance.needsYou.map { Row(id: $0.id, title: $0.title, detail: $0.request, icon: "hand.raised.fill", tint: OWColor.accent) }
-          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, icon: "terminal.fill", tint: OWColor.success) }).prefix(3))
+          + glance.working.map { Row(id: $0.id, title: $0.title, detail: $0.preview, icon: "leaf.fill", tint: OWColor.success) }).prefix(3))
         if rows.isEmpty {
           Text(glance.connected ? "All clear" : "Not connected")
             .font(OWType.text(.footnote, .medium))
@@ -174,9 +174,8 @@ struct SessionsWidgetView: View {
 
   private var header: some View {
     HStack(spacing: OWSpace.xs) {
-      Text(">_")
-        .font(OWType.glyph)
-        .foregroundStyle(OWColor.accent)
+      OpenWatchMark()
+        .frame(width: 20, height: 20)
       Text("OPENWATCH")
         .font(OWType.label)
         .tracking(OWType.labelTracking)
@@ -197,7 +196,7 @@ struct SessionsWidgetView: View {
     ZStack {
       AccessoryWidgetBackground()
       VStack(spacing: 0) {
-        Image(systemName: glance.needsYou.isEmpty ? "terminal.fill" : "hand.raised.fill")
+        Image(systemName: glance.needsYou.isEmpty ? "leaf.fill" : "hand.raised.fill")
           .font(.system(size: 11, weight: .semibold))
         Text(circularCount)
           .font(OWType.rounded(.title, .bold))
@@ -217,7 +216,7 @@ struct SessionsWidgetView: View {
   private var rectangular: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: OWSpace.xs) {
-        Image(systemName: "terminal.fill").font(.system(size: 9))
+        Image(systemName: "leaf.fill").font(.system(size: 9))
         Text("OPENCODE").font(OWType.label).tracking(OWType.labelTracking)
       }
       .foregroundStyle(OWColor.accent)

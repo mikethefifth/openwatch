@@ -30,8 +30,10 @@ enum OWColor {
   static let canvas = Color(red: 0.0706, green: 0.0706, blue: 0.0706)
   static let surface = Color(red: 0.11, green: 0.11, blue: 0.11)
   static let textPrimary = Color(red: 0.95, green: 0.95, blue: 0.95)
+  static let bodyText = Color(red: 0.85, green: 0.85, blue: 0.85)
   static let textSecondary = Color(red: 0.62, green: 0.62, blue: 0.62)
   static let textTertiary = Color(red: 0.42, green: 0.42, blue: 0.42)
+  static let userBubble = Color(red: 0.157, green: 0.153, blue: 0.153)
   static var accent: Color { Color(hex: AccentTheme.hex) }
   static let success = Color(red: 0.56, green: 0.85, blue: 0.60)
   static let warning = Color(red: 0.96, green: 0.77, blue: 0.26)
@@ -77,7 +79,5 @@ enum OWType {
   /// Uppercase section label: 10pt mono, 1.2 tracking.
   static let label = Font.system(size: 10, weight: .semibold, design: .monospaced)
   static let labelTracking: CGFloat = 1.2
-  /// Wordmark glyphs (">_", "OPENWATCH") are the only 13pt mono use.
-  static let glyph = Font.system(size: 13, weight: .heavy, design: .monospaced)
   static let statusGlyph = Font.system(size: 13, weight: .semibold)
 }

@@ -1,59 +1,52 @@
 import SwiftUI
 
-struct WatchLogSheet: View {
+/// Pushed list of Watch failures and breadcrumbs, shareable from the toolbar.
+struct WatchLogView: View {
   let events: [WatchEvent]
   var onClear: () -> Void
-  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    NavigationStack {
-      List {
-        if events.isEmpty {
-          Text("No Watch errors yet.")
-            .foregroundStyle(OCPhone.weak)
-            .listRowBackground(OCPhone.card)
-        }
-        ForEach(events) { event in
-          VStack(alignment: .leading, spacing: 4) {
-            HStack {
-              Text(event.kind.uppercased())
-                .font(OCPhone.mono(10))
-                .foregroundStyle(event.kind == "trace" ? OCPhone.dim : OCPhone.accent)
-              Spacer()
-              Text(event.date.formatted(date: .abbreviated, time: .standard))
-                .font(OCPhone.mono(10, weight: .regular))
-                .foregroundStyle(OCPhone.dim)
-            }
-            Text(event.message)
-              .font(OCPhone.body(14, weight: event.kind == "trace" ? .regular : .medium))
-              .foregroundStyle(event.kind == "trace" ? OCPhone.weak : OCPhone.text)
-              .fixedSize(horizontal: false, vertical: true)
-            if let detail = event.detail, !detail.isEmpty {
-              Text(detail)
-                .font(OCPhone.mono(11, weight: .regular))
-                .foregroundStyle(OCPhone.weak)
-            }
-          }
-          .padding(.vertical, 4)
-          .listRowBackground(OCPhone.card)
-        }
+    List {
+      if events.isEmpty {
+        Text("No Watch errors yet.")
+          .foregroundStyle(.secondary)
       }
-      .scrollContentBackground(.hidden)
-      .background(OCPhone.canvas)
-      .navigationTitle("Watch log")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Done") { dismiss() }
+      ForEach(events) { event in
+        VStack(alignment: .leading, spacing: 4) {
+          HStack {
+            Text(event.kind.capitalized)
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(event.kind == "trace" ? Color.secondary : OCPhone.accent)
+            Spacer()
+            Text(event.date.formatted(date: .abbreviated, time: .shortened))
+              .font(.caption)
+              .foregroundStyle(.tertiary)
+          }
+          Text(event.message)
+            .font(event.kind == "trace" ? .subheadline : .subheadline.weight(.medium))
+            .foregroundStyle(event.kind == "trace" ? .secondary : .primary)
+            .fixedSize(horizontal: false, vertical: true)
+          if let detail = event.detail, !detail.isEmpty {
+            Text(detail)
+              .font(.caption.monospaced())
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
-        ToolbarItem(placement: .primaryAction) {
-          ShareLink(item: exportText)
-            .disabled(events.isEmpty)
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Button("Clear", role: .destructive, action: onClear)
-            .disabled(events.isEmpty)
-        }
+        .padding(.vertical, 4)
+      }
+    }
+    .listStyle(.insetGrouped)
+    .navigationTitle("Watch Log")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        ShareLink(item: exportText)
+          .disabled(events.isEmpty)
+      }
+      ToolbarItem(placement: .bottomBar) {
+        Button("Clear", role: .destructive, action: onClear)
+          .disabled(events.isEmpty)
       }
     }
   }

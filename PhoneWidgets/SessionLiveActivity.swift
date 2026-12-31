@@ -68,7 +68,7 @@ enum SessionCopy {
   static func icon(_ state: State) -> String {
     if !state.needsYou.isEmpty { return "hand.raised.fill" }
     if state.working.isEmpty { return state.connected ? "checkmark" : "arrow.clockwise" }
-    return "terminal.fill"
+    return "leaf.fill"
   }
 
   static func tint(_ state: State) -> Color {

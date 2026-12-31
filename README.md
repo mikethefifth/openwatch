@@ -169,6 +169,12 @@ The OpenWatch wordmark is a sibling of the OpenCode one, cut on the same grid:
 4x7 modules of 120 units, one module of stroke, no curves and no diagonals.
 `w` takes five modules, because two valleys don't fit in four without a diagonal.
 
+The app icon is an organic counterpoint: two overlapping rings (accent peach
+and success green) whose intersection forms a leaf, with two smaller leaves on
+the stem. `scripts/make-icon.swift` renders every iPhone and Watch
+icon size, and `Shared/OpenWatchMark.swift` draws the same mark in-app, so both
+apps and their widgets share one logo instead of a terminal prompt glyph.
+
 ### Endpoints used
 
 - `GET /api/info` — server identity and version

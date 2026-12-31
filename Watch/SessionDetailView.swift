@@ -9,6 +9,7 @@ struct SessionDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var showReply = false
   @State private var answers: [String: String] = [:]
+  @AppStorage("prompt.delivery") private var promptDeliveryRaw = PromptDelivery.steer.rawValue
   @State private var confirmDelete = false
 
   private var snapshot: SessionSnapshot {
@@ -118,8 +119,28 @@ struct SessionDetailView: View {
     }
   }
 
+  private var showsDeliveryChoice: Bool {
+    snapshot.state == .working || snapshot.state == .needsYou
+  }
+
+  private var promptDelivery: PromptDelivery {
+    PromptDelivery(rawValue: promptDeliveryRaw) ?? .steer
+  }
+
+  private var promptDeliveryBinding: Binding<PromptDelivery> {
+    Binding(
+      get: { promptDelivery },
+      set: { promptDeliveryRaw = $0.rawValue }
+    )
+  }
+
   private var actions: some View {
     VStack(spacing: 7) {
+      if showsDeliveryChoice {
+        DeliveryToggle(delivery: promptDeliveryBinding)
+          .id("delivery")
+      }
+
       // Two halves: the sheet with the quick replies, and straight to the
       // system dictation sheet (mic, scribble or keyboard).
       HStack(spacing: 6) {
@@ -169,7 +190,8 @@ struct SessionDetailView: View {
   private func sendDictated(_ text: String) async {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
-    _ = await model.send(trimmed, to: snapshot.session)
+    let delivery: PromptDelivery = showsDeliveryChoice ? promptDelivery : .steer
+    _ = await model.send(trimmed, delivery: delivery, to: snapshot.session)
   }
 
   private var header: some View {
@@ -734,8 +756,24 @@ struct ReplySheet: View {
   @State private var error: String?
   @State private var attachment: OpenCodeAPI.PromptAttachment?
   @State private var drawing = false
+  @AppStorage("prompt.delivery") private var promptDeliveryRaw = PromptDelivery.steer.rawValue
 
   private let quick: [String] = ["Continue", "Looks good", "Try again"]
+
+  private var showsDeliveryChoice: Bool {
+    snapshot.state == .working || snapshot.state == .needsYou
+  }
+
+  private var promptDelivery: PromptDelivery {
+    PromptDelivery(rawValue: promptDeliveryRaw) ?? .steer
+  }
+
+  private var promptDeliveryBinding: Binding<PromptDelivery> {
+    Binding(
+      get: { promptDelivery },
+      set: { promptDeliveryRaw = $0.rawValue }
+    )
+  }
 
   var body: some View {
     Group {
@@ -764,6 +802,10 @@ struct ReplySheet: View {
             .font(OC.meta(10))
             .foregroundStyle(OC.weak)
             .lineLimit(2)
+
+          if showsDeliveryChoice {
+            DeliveryToggle(delivery: promptDeliveryBinding)
+          }
 
           TextFieldLink(prompt: Text("Say something"), label: {
             HStack(spacing: 5) {
@@ -876,10 +918,61 @@ struct ReplySheet: View {
     sending = true
     error = nil
     Task {
-      let ok = await model.send(text, attachment: image, to: snapshot.session)
+      let delivery: PromptDelivery = showsDeliveryChoice ? promptDelivery : .steer
+      let ok = await model.send(text, attachment: image, delivery: delivery, to: snapshot.session)
       sending = false
       if ok { dismiss() } else { error = model.errorText ?? "Couldn’t send that message" }
     }
+  }
+}
+
+/// Steer/Queue selector for follow-ups while a session is working.
+struct DeliveryToggle: View {
+  @Binding var delivery: PromptDelivery
+
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(PromptDelivery.allCases, id: \.self) { mode in
+        modeButton(mode)
+      }
+    }
+  }
+
+  private func modeButton(_ mode: PromptDelivery) -> some View {
+    let selected = delivery == mode
+    return Button {
+      delivery = mode
+    } label: {
+      HStack(spacing: 4) {
+        if selected {
+          Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+        }
+        Text(mode.label).font(OC.meta(11))
+      }
+    }
+    .buttonStyle(DeliveryModeButtonStyle(selected: selected))
+    .accessibilityLabel("\(mode.label) delivery")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+private struct DeliveryModeButtonStyle: ButtonStyle {
+  var selected: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 6)
+      .background(
+        RoundedRectangle(cornerRadius: OC.corner, style: .continuous)
+          .fill(selected ? OC.accent.opacity(0.18) : Color.clear)
+          .overlay(
+            RoundedRectangle(cornerRadius: OC.corner, style: .continuous)
+              .strokeBorder(selected ? OC.accent.opacity(0.9) : OC.text.opacity(0.22), lineWidth: 1.5)
+          )
+      )
+      .foregroundStyle(selected ? OC.accent : OC.text.opacity(0.7))
+      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 

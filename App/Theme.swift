@@ -7,8 +7,10 @@ enum OCPhone {
   static let canvas = OWColor.canvas
   static let card = OWColor.surface
   static let text = OWColor.textPrimary
+  static let bodyText = OWColor.bodyText
   static let weak = OWColor.textSecondary
   static let dim = OWColor.textTertiary
+  static let userBubble = OWColor.userBubble
   static let danger = OWColor.danger
   static let ok = OWColor.success
 

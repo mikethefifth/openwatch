@@ -7,13 +7,9 @@ struct SetupView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 12) {
-        ZStack {
-          Circle().fill(OC.accent.opacity(0.16)).frame(width: 54, height: 54)
-          Text(">_")
-            .font(.system(size: 19, weight: .bold, design: .monospaced))
-            .foregroundStyle(OC.accent)
-        }
-        .padding(.top, 4)
+        OpenWatchMark()
+          .frame(width: 72, height: 72)
+          .padding(.top, 4)
 
         OpenWatchWordmark(color: OC.text)
           .frame(height: 13)

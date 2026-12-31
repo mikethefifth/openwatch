@@ -20,6 +20,20 @@ enum APIError: LocalizedError, Sendable {
   }
 }
 
+/// How a prompt joins a session that is already working: steering delivers it
+/// before the agent's next model call, queue waits until the current work ends.
+enum PromptDelivery: String, CaseIterable, Codable, Sendable {
+  case steer
+  case queue
+
+  var label: String {
+    switch self {
+    case .steer: "Steer"
+    case .queue: "Queue"
+    }
+  }
+}
+
 /// A thin V2 OpenCode client: enough of the REST surface for a watch.
 struct OpenCodeAPI: Sendable {
   var config: ServerConfig
@@ -380,9 +394,14 @@ struct OpenCodeAPI: Sendable {
   }
 
   @discardableResult
-  func prompt(sessionID: String, text: String, attachments: [PromptAttachment] = []) async throws -> String {
+  func prompt(
+    sessionID: String,
+    text: String,
+    attachments: [PromptAttachment] = [],
+    delivery: PromptDelivery = .steer
+  ) async throws -> String {
     let id = "msg_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-    var body: [String: Any] = ["id": id, "text": text]
+    var body: [String: Any] = ["id": id, "text": text, "delivery": delivery.rawValue]
     if !attachments.isEmpty {
       body["files"] = attachments.map { attachment in
         [

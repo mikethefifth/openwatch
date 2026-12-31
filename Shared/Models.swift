@@ -124,16 +124,37 @@ struct TranscriptMessage: Decodable, Sendable, Identifiable {
   struct Block: Decodable, Sendable {
     struct ToolState: Decodable, Sendable {
       var status: String?
+      var input: JSONValue?
+      var content: [Output]?
+      var metadata: JSONValue?
+    }
+    struct Output: Decodable, Sendable {
+      var type: String?
+      var text: String?
+    }
+    struct Time: Decodable, Sendable {
+      var created: Double?
+      var completed: Double?
+      var ran: Double?
     }
     var type: String
+    var id: String?
     var text: String?
     var name: String?
     var state: ToolState?
+    var time: Time?
   }
 
   struct Time: Decodable, Sendable {
     var created: Double?
     var completed: Double?
+    var firstToken: Double?
+    var streamed: Double?
+  }
+
+  struct Model: Decodable, Sendable {
+    var id: String?
+    var providerID: String?
   }
 
   var id: String
@@ -143,6 +164,11 @@ struct TranscriptMessage: Decodable, Sendable, Identifiable {
   /// content block. Without this the Watch had no "YOU" text at all.
   var text: String?
   var time: Time?
+  var agent: String?
+  var model: Model?
+  var outcome: String?
+
+  var createdAt: Date { Date(timeIntervalSince1970: (time?.created ?? 0) / 1000) }
 
   /// The prose an assistant wrote, ignoring reasoning and tool churn.
   var plainText: String {

@@ -42,8 +42,6 @@
 	<key>WKRunsIndependentlyOfCompanionApp</key>
 	<false/>
 	<key>WKSupportsLiveActivityLaunchAttributesTypes</key>
-	<array>
-		<string>SessionActivityAttributes</string>
-	</array>
+	<array/>
 </dict>
 </plist>

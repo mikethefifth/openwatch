@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct RootView: View {
   @State private var model = WatchModel()
@@ -89,12 +90,21 @@ struct RootView: View {
       model.reloadCadence()
     }
     .onOpenURL { url in
-      guard url.scheme == "ocwatch" else { return }
-      if url.host == "session", let id = url.pathComponents.dropFirst().first {
-        pendingSessionID = id
-        openPendingSession()
+      handleURL(url)
+    }
+    .onContinueUserActivity(NSUserActivityTypeLiveActivity) { activity in
+      // The Smart Stack Live Activity view supplies an `ocwatch://session/<id>`
+      // URL, which lands in onOpenURL. If watchOS launches us with only the
+      // Live Activity activity, refresh so Home shows the latest state.
+      if let url = activity.webpageURL {
+        handleURL(url)
       } else {
-        path = NavigationPath()
+        Task {
+          await model.refresh(force: true)
+          if path.isEmpty, let snapshot = model.needsYou.first ?? model.working.first {
+            path.append(snapshot)
+          }
+        }
       }
     }
     .onChange(of: model.snapshots) { _, _ in openPendingSession() }
@@ -104,6 +114,16 @@ struct RootView: View {
     .onAppear {
       model.markSeen(opening: true)
       openRoutedSession()
+    }
+  }
+
+  private func handleURL(_ url: URL) {
+    guard url.scheme == "ocwatch" else { return }
+    if url.host == "session", let id = url.pathComponents.dropFirst().first {
+      pendingSessionID = id
+      openPendingSession()
+    } else {
+      path = NavigationPath()
     }
   }
 

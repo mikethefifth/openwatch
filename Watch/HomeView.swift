@@ -1,78 +1,84 @@
 import SwiftUI
 
+@MainActor
+private enum SessionCategory {
+  case needsYou
+  case working
+  case recent
+
+  var title: String {
+    switch self {
+    case .needsYou: "Needs you"
+    case .working: "Working"
+    case .recent: "Recent"
+    }
+  }
+
+  var color: Color {
+    switch self {
+    case .needsYou: OC.accent
+    case .working: OC.ok
+    case .recent: OC.weak
+    }
+  }
+}
+
+/// Home is a vertically paged card stack: an overview card first, then one card
+/// per session in priority order. The Digital Crown or a swipe moves between
+/// cards, like the Activity and Weather apps on watchOS.
 struct HomeView: View {
   @Bindable var model: WatchModel
   var onOpen: (SessionSnapshot) -> Void = { _ in }
   @State private var showServer = false
   @State private var showNew = false
+  @State private var selectedPage: HomePage = .overview
+
+  private enum HomePage: Hashable {
+    case overview
+    case session(String)
+  }
+
+  private struct SessionPage: Identifiable {
+    let snapshot: SessionSnapshot
+    let category: SessionCategory
+    var id: String { snapshot.id }
+  }
+
+  private var pages: [SessionPage] {
+    var result: [SessionPage] = []
+    result += model.needsYou.map { SessionPage(snapshot: $0, category: .needsYou) }
+    result += model.working.map { SessionPage(snapshot: $0, category: .working) }
+    result += model.recent.map { SessionPage(snapshot: $0, category: .recent) }
+    return result
+  }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
-        HStack(spacing: 6) {
-          Button { showServer = true } label: { header }
-            .buttonStyle(.plain)
+    TabView(selection: $selectedPage) {
+      overviewPage
+        .tag(HomePage.overview)
 
-          // Pull-to-refresh on a watchOS ScrollView is not reliable, so the
-          // list always has a visible way to ask again.
-          Button {
-            Task { await model.refresh(force: true) }
+      ForEach(pages) { page in
+        NavigationLink(value: page.snapshot) {
+          SessionCardPage(snapshot: page.snapshot, category: page.category)
+        }
+        .buttonStyle(.plain)
+        .tag(HomePage.session(page.id))
+        .contextMenu {
+          Button(role: .destructive) {
+            Task { await model.remove(page.snapshot.session) }
           } label: {
-            ZStack {
-              Circle().fill(OC.surfaceHigh)
-              if model.isRefreshing {
-                ProgressView().controlSize(.mini).tint(OC.accent)
-              } else {
-                Image(systemName: "arrow.clockwise")
-                  .font(.system(size: 11, weight: .semibold))
-                  .foregroundStyle(OC.accent)
-              }
-            }
-            .frame(width: 28, height: 28)
+            Label("Delete session", systemImage: "trash")
           }
-          .buttonStyle(.plain)
-          .disabled(model.isRefreshing)
-        }
-
-        Button { showNew = true } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "plus").font(.system(size: 10, weight: .bold))
-            Text("New session").font(OC.meta(11))
-          }
-          .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(OCOutlineButtonStyle(tint: OC.accent))
-
-        if model.phase == .offline {
-          if model.snapshots.isEmpty {
-            offlineCard
-          } else {
-            cachedCard
-          }
-        }
-
-        if !model.needsYou.isEmpty {
-          section("Needs you", color: OC.accent, sessions: model.needsYou)
-        }
-        if !model.working.isEmpty {
-          section("Working", color: OC.ok, sessions: model.working)
-        }
-        if !model.recent.isEmpty {
-          section("Recent", color: OC.weak, sessions: model.recent)
-        }
-
-        if model.snapshots.isEmpty && model.phase == .ready {
-          emptyCard
-        } else if model.snapshots.isEmpty && model.phase == .loading {
-          loadingCard
         }
       }
-      .padding(.horizontal, 2)
-      .padding(.bottom, 10)
     }
-    .scrollContentBackground(.hidden)
+    .tabViewStyle(.verticalPage)
     .background(OC.canvas)
-    .refreshable { await model.refresh(force: true) }
+    .onChange(of: pages.map(\.id)) { _, ids in
+      if case let .session(id) = selectedPage, !ids.contains(id) {
+        selectedPage = .overview
+      }
+    }
     .onAppear {
       #if DEBUG
       if Demo.screen == "new" { showNew = true }
@@ -93,15 +99,107 @@ struct HomeView: View {
     }
   }
 
+  // MARK: Overview card
+
+  private var overviewPage: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        Button { showServer = true } label: { header }
+          .buttonStyle(.plain)
+
+        Button {
+          Task { await model.refresh(force: true) }
+        } label: {
+          ZStack {
+            Circle().fill(OC.surfaceHigh)
+            if model.isRefreshing {
+              ProgressView().controlSize(.mini).tint(OC.accent)
+            } else {
+              Image(systemName: "arrow.clockwise")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(OC.accent)
+            }
+          }
+          .frame(width: 32, height: 32)
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isRefreshing)
+      }
+
+      if !model.snapshots.isEmpty {
+        HStack(alignment: .top, spacing: 8) {
+          summaryTile(model.needsYou.count, "Needs", color: model.needsYou.isEmpty ? OC.dim : OC.accent)
+          summaryTile(model.working.count, "Working", color: model.working.isEmpty ? OC.dim : OC.ok)
+          summaryTile(model.recent.count, "Recent", color: model.recent.isEmpty ? OC.dim : OC.weak)
+        }
+      }
+
+      if model.phase == .offline {
+        if model.snapshots.isEmpty {
+          offlineCard
+        } else {
+          cachedCard
+        }
+      }
+
+      if model.snapshots.isEmpty && model.phase == .ready {
+        emptyCard
+      } else if model.snapshots.isEmpty && model.phase == .loading {
+        loadingCard
+      }
+
+      Spacer(minLength: 0)
+
+      Button { showNew = true } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "plus").font(.system(size: 10, weight: .bold))
+          Text("New session").font(OC.meta(11))
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(OCOutlineButtonStyle(tint: OC.accent))
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(pageBackground)
+    .padding(.horizontal, 4)
+    .padding(.vertical, 2)
+  }
+
+  private var pageBackground: some View {
+    RoundedRectangle(cornerRadius: 22, style: .continuous)
+      .fill(OC.surface)
+      .overlay(
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+          .strokeBorder(OC.border, lineWidth: 1)
+      )
+  }
+
+  private func summaryTile(_ value: Int, _ label: String, color: Color) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("\(value)")
+        .font(.system(size: 22, weight: .bold, design: .rounded))
+        .foregroundStyle(color)
+      Text(label.uppercased())
+        .font(OC.meta(8))
+        .tracking(0.6)
+        .foregroundStyle(color)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 8)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(OC.surfaceHigh)
+    )
+  }
+
   private var header: some View {
     HStack(spacing: 9) {
-      ZStack {
-        Circle().fill(OC.accent.opacity(0.16))
-        Text(">_")
-          .font(.system(size: 11, weight: .bold, design: .monospaced))
-          .foregroundStyle(OC.accent)
-      }
-      .frame(width: 30, height: 30)
+      OpenWatchMark()
+        .frame(width: 36, height: 36)
 
       VStack(alignment: .leading, spacing: 1) {
         Text(model.serverName)
@@ -162,7 +260,6 @@ struct HomeView: View {
         .buttonStyle(OCOutlineButtonStyle(tint: OC.accent))
         .padding(.top, 2)
     }
-    .ocCard()
   }
 
   private var offlineMessage: String {
@@ -185,7 +282,6 @@ struct HomeView: View {
       Spacer(minLength: 0)
     }
     .foregroundStyle(OC.danger)
-    .ocCard()
   }
 
   private var loadingCard: some View {
@@ -195,7 +291,6 @@ struct HomeView: View {
         .font(OC.body(11))
         .foregroundStyle(OC.weak)
     }
-    .ocCard()
   }
 
   private var emptyCard: some View {
@@ -206,74 +301,82 @@ struct HomeView: View {
         .foregroundStyle(OC.weak)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .ocCard()
-  }
-
-  private func section(_ title: String, color: Color, sessions: [SessionSnapshot]) -> some View {
-    VStack(alignment: .leading, spacing: 7) {
-      HStack(spacing: 5) {
-        Text(title.uppercased())
-          .font(OC.meta(9))
-          .tracking(1.3)
-          .foregroundStyle(color)
-        Spacer()
-        Text("\(sessions.count)")
-          .font(OC.meta(9))
-          .foregroundStyle(OC.dim)
-      }
-      ForEach(sessions) { snapshot in
-        NavigationLink(value: snapshot) {
-          SessionRow(snapshot: snapshot)
-        }
-        .buttonStyle(.plain)
-        // The Watch list is a ScrollView, so swipe-to-delete is not available:
-        // long-press a row to delete the session on the server.
-        .contextMenu {
-          Button(role: .destructive) {
-            Task { await model.remove(snapshot.session) }
-          } label: {
-            Label("Delete session", systemImage: "trash")
-          }
-        }
-      }
-    }
   }
 }
 
-struct SessionRow: View {
+/// One full-screen session card in the vertical stack.
+private struct SessionCardPage: View {
   let snapshot: SessionSnapshot
+  let category: SessionCategory
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      HStack(alignment: .top, spacing: 6) {
-        StatusDot(state: snapshot.state).padding(.top, 5)
-        Text(snapshot.title)
-          .font(OC.title(13))
-          .foregroundStyle(OC.text)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 6) {
+        StatusDot(state: snapshot.state, size: 7)
+        Text(category.title.uppercased())
+          .font(OC.meta(10))
+          .tracking(1.2)
+          .foregroundStyle(category.color)
         Spacer(minLength: 0)
         Text(RelativeTime.short(snapshot.session.lastActivity))
           .font(OC.meta(9))
           .foregroundStyle(OC.dim)
       }
 
+      Text(snapshot.title)
+        .font(OC.title(20))
+        .foregroundStyle(OC.text)
+        .lineLimit(4)
+        .minimumScaleFactor(0.85)
+        .multilineTextAlignment(.leading)
+
       if snapshot.needsYou {
-        HStack(spacing: 4) {
-          Image(systemName: "hand.raised.fill").font(.system(size: 9))
-          Text(requestLine).lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 5) {
+            Image(systemName: "hand.raised.fill").font(.system(size: 11))
+            Text(requestLine)
+              .lineLimit(4)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .font(OC.body(14))
+          .foregroundStyle(OC.accent)
         }
-        .font(OC.meta(10))
-        .foregroundStyle(OC.accent)
       } else if let preview = snapshot.preview, !preview.isEmpty {
         Text(preview)
-          .font(OC.body(11))
-          .foregroundStyle(OC.weak)
-          .lineLimit(2)
+          .font(OC.body(14))
+          .foregroundStyle(OC.text.opacity(0.85))
+          .lineSpacing(2)
+          .lineLimit(7)
           .multilineTextAlignment(.leading)
+      } else {
+        Text(snapshot.state == .working ? "Working…" : "No messages yet")
+          .font(OC.body(14))
+          .foregroundStyle(OC.weak)
       }
+
+      Spacer(minLength: 0)
+
+      HStack(spacing: 4) {
+        Text("Open").font(OC.meta(11))
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+      }
+      .foregroundStyle(category.color)
     }
-    .ocCard()
+    .padding(16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(
+      RoundedRectangle(cornerRadius: 22, style: .continuous)
+        .fill(OC.surface)
+        .overlay(
+          RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(OC.border, lineWidth: 1)
+        )
+    )
+    .padding(.horizontal, 4)
+    .padding(.vertical, 2)
+    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .accessibilityElement(children: .combine)
   }
 
   private var requestLine: String {

@@ -36,9 +36,10 @@ struct WatchUsageProvider: TimelineProvider {
   }
 }
 
-/// The Token Pass complication: the same activity-style rings as the iPhone
-/// widget, fed by the Watch app group. A separate complication from the
-/// sessions one so both can sit on the watch face.
+/// The Token Pass complication, fed by the Watch app group. One metric at a
+/// glance: a single thick ring in a circular slot, a curved exterior gauge in
+/// a corner (like the temperature complication), and text in the wider slots.
+/// A separate complication from the sessions one so both can sit on the face.
 struct TokenPassWatchWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "OCWatchTokenPass", provider: WatchUsageProvider()) { entry in
@@ -64,22 +65,16 @@ struct TokenPassWatchView: View {
   private var monthlyFraction: Double? { usage?.monthlyFraction }
   private var primary: Double? { windowFraction ?? monthlyFraction }
 
-  /// Usage colour laid out along the gauge sweep: green while there is room,
-  /// amber from 70%, red near the limit. The filled arc changes colour as
-  /// usage climbs, the same thresholds as the phone widget.
-  private func gaugeGradient() -> AngularGradient {
-    AngularGradient(
-      gradient: Gradient(stops: [
-        .init(color: ok, location: 0.0),
-        .init(color: ok, location: 0.55),
-        .init(color: warn, location: 0.72),
-        .init(color: danger, location: 0.92),
-        .init(color: danger, location: 1.0),
-      ]),
-      center: .center,
-      startAngle: .degrees(-90),
-      endAngle: .degrees(270)
-    )
+  /// One simple state colour instead of a gradient: green while there is
+  /// room, amber from 70%, red at 90%+ — the same thresholds as the phone.
+  private func meterColor(_ fraction: Double) -> Color {
+    if fraction >= 0.9 { return danger }
+    if fraction >= 0.7 { return warn }
+    return ok
+  }
+
+  private var metricLabel: String {
+    windowFraction == nil ? "mo" : "5h"
   }
 
   var body: some View {
@@ -100,89 +95,79 @@ struct TokenPassWatchView: View {
 
   // MARK: Families
 
+  /// Circular: the ring is the monthly allowance (the overall limit) and the
+  /// centre number is the 5-hour window percentage. Each metric appears once:
+  /// month as the ring, window as the figure. Token Pass Plus has no window,
+  /// so the figure falls back to the monthly percentage.
   private var circular: some View {
     ZStack {
       AccessoryWidgetBackground()
-      if let window = windowFraction {
+      if let arc = monthlyFraction ?? primary {
+        let progress = min(1, max(0, arc))
+        let center = windowFraction ?? monthlyFraction
         ZStack {
-          if let monthly = monthlyFraction {
-            Circle().stroke(Color.primary.opacity(0.18), lineWidth: 3.5).padding(4)
-            Circle()
-              .trim(from: 0, to: max(0.03, min(1, monthly)))
-              .stroke(gaugeGradient(), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-              .rotationEffect(.degrees(-90))
-              .padding(4)
-          }
-          Circle().stroke(Color.primary.opacity(0.14), lineWidth: 3).padding(monthlyFraction == nil ? 4 : 11)
           Circle()
-            .trim(from: 0, to: max(0.03, min(1, window)))
-            .stroke(gaugeGradient(), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            .opacity(monthlyFraction == nil ? 1 : 0.8)
+            .stroke(Color.primary.opacity(0.18), lineWidth: 5)
+            .padding(4)
+          Circle()
+            .trim(from: 0, to: progress > 0 ? max(0.04, progress) : 0)
+            .stroke(meterColor(arc), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             .rotationEffect(.degrees(-90))
-            .padding(monthlyFraction == nil ? 4 : 11)
-          Text(percent(window))
-            .font(.system(size: 12, weight: .bold, design: .rounded))
-            .minimumScaleFactor(0.7)
-            .lineLimit(1)
-            .padding(12)
+            .padding(4)
+          VStack(spacing: -1) {
+            Text(center.map { percent($0) } ?? "—")
+              .font(.system(size: 12, weight: .bold, design: .rounded))
+              .minimumScaleFactor(0.7)
+              .lineLimit(1)
+            Text(metricLabel)
+              .font(.system(size: 8, weight: .semibold, design: .rounded))
+              .opacity(0.7)
+          }
+          .padding(6)
         }
-      } else if let monthly = monthlyFraction {
-        Gauge(value: min(1, max(0, monthly))) {
-          Image(systemName: "bolt.fill")
-        } currentValueLabel: {
-          Text(percent(monthly))
-            .font(.system(size: 12, weight: .bold, design: .rounded))
-            .minimumScaleFactor(0.7)
-        }
-        .gaugeStyle(.accessoryCircularCapacity)
-        .tint(accent)
       } else {
-        Image(systemName: "bolt.fill").font(.system(size: 15, weight: .bold))
+        Image(systemName: "bolt.fill")
+          .font(.system(size: 17, weight: .bold))
       }
     }
     .widgetAccentable()
     .accessibilityLabel(accessibilityText)
   }
 
-  /// Corner: one arced gauge whose fill shifts green → amber → red, the % in
-  /// the centre and the metric on the curved label. When there is both a
-  /// 5-hour window and a monthly figure the label names the gauge as 5h and
-  /// the arc is the window; the monthly share rides the label.
+  /// Corner: the exterior curved gauge is the monthly allowance (the same
+  /// slot a temperature complication fills) and the inner circle carries only
+  /// the 5-hour window percentage. Each metric appears once: month on the
+  /// curve, window as the number. Plus has no window, so the number falls back
+  /// to the monthly percentage.
   private var corner: some View {
-    let fraction = primary ?? 0
-    return Gauge(value: Double(min(1, max(0, fraction))), in: 0...1) {
-      Image(systemName: "bolt.fill")
-    } currentValueLabel: {
-      VStack(spacing: 0) {
-        Text(primary.map { percent($0) } ?? "—")
-          .font(.system(size: 13, weight: .bold, design: .rounded))
-          .minimumScaleFactor(0.7)
-          .lineLimit(1)
-        if usage != nil {
-          Text(windowFraction == nil ? "mo" : "5h")
+    let arc = monthlyFraction ?? primary
+    let center = windowFraction ?? monthlyFraction
+    return ZStack {
+      AccessoryWidgetBackground()
+      if let center {
+        VStack(spacing: -1) {
+          Text(percent(center))
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .minimumScaleFactor(0.7)
+            .lineLimit(1)
+          Text(metricLabel)
             .font(.system(size: 8, weight: .semibold, design: .rounded))
             .opacity(0.7)
         }
+      } else {
+        Image(systemName: "bolt.fill")
+          .font(.system(size: 16, weight: .bold))
       }
     }
-    .gaugeStyle(.accessoryCircular)
-    .tint(gaugeGradient())
-    .widgetCurvesContent()
     .widgetLabel {
-      Text(cornerLabel)
+      Gauge(value: Double(min(1, max(0, arc ?? 0))), in: 0...1) {
+        Text("Monthly")
+      } currentValueLabel: {
+        Text(arc.map { percent($0) } ?? "—")
+      }
+      .tint(arc.map(meterColor) ?? .primary)
     }
     .accessibilityLabel(accessibilityText)
-  }
-
-  private var cornerLabel: String {
-    guard let usage else { return "Token Pass" }
-    if let window = usage.windowFraction, let monthly = usage.monthlyFraction {
-      return "5h \(percent(window)) · mo \(percent(monthly))"
-    }
-    if let monthly = usage.monthlyFraction {
-      return "Monthly \(percent(monthly))"
-    }
-    return "Token Pass"
   }
 
   private var rectangular: some View {

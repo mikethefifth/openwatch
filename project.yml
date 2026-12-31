@@ -29,10 +29,10 @@ targets:
         WKCompanionAppBundleIdentifier: com.freddymurrays.ocwatch
         WKRunsIndependentlyOfCompanionApp: false
         # Tapping the phone's Live Activity mirrored in the Smart Stack launches
-        # this Watch app instead of showing "Open on iPhone". The value lists
-        # the ActivityAttributes types the app can open for.
-        WKSupportsLiveActivityLaunchAttributesTypes:
-          - SessionActivityAttributes
+        # this Watch app instead of showing "Open on iPhone". An empty array
+        # opts in for every Live Activity; naming a type string can fail to
+        # match the iPhone app's archived ActivityAttributes type name.
+        WKSupportsLiveActivityLaunchAttributesTypes: []
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         CFBundleURLTypes:

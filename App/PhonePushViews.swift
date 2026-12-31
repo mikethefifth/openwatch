@@ -1,146 +1,175 @@
 import SwiftUI
 import UIKit
 
-struct PhoneSessionsCard: View {
-  let open: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: OWSpace.md) {
-      Text("SESSIONS").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-      Text("Read a session, approve requests, answer questions, stop a run or send a prompt from the phone.")
-        .font(OCPhone.body(13))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-      Button(action: open) {
-        Label("Open sessions", systemImage: "list.bullet.rectangle")
-          .font(OCPhone.body(15, weight: .semibold))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, OWSpace.xs)
-      }
-      .buttonStyle(.borderedProminent)
-      .tint(OCPhone.accent)
-      .foregroundStyle(.black)
-    }
-    .phoneCard()
-  }
-}
-
-struct PhoneNotificationsCard: View {
+/// Native settings page for phone and Watch notifications, pushed from the
+/// main Notifications row.
+struct NotificationsDetailView: View {
   @Bindable var model: PhoneModel
+  @State private var showClearToken = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: OWSpace.md) {
-      Text("PHONE NOTIFICATIONS").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-      Text("Session alerts on this iPhone, with a tap that opens the session. Allowing notifications registers this phone with APNs.")
-        .font(OCPhone.body(13))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-
-      HStack(spacing: OWSpace.sm) {
-        Circle().fill(statusColor).frame(width: OWSpace.sm, height: OWSpace.sm)
-        Text(statusText).font(OCPhone.body(13, weight: .medium)).foregroundStyle(statusColor)
-      }
-
-      switch model.pushAuthorization {
-      case .authorized, .provisional, .ephemeral:
-        Button {
-          model.sendLocalTestNotification()
-        } label: {
-          Label("Send test notification", systemImage: "bell.badge")
-            .font(OCPhone.body(13, weight: .medium))
-        }
-        .buttonStyle(.bordered)
-        .tint(OCPhone.accent)
-        if model.localTestSentAt != nil {
-          Text("Test notification arrives in about 3 seconds. Tap it to open the session.")
-            .font(OCPhone.body(12, weight: .medium))
-            .foregroundStyle(OCPhone.ok)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      case .denied:
-        Button {
-          if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-          }
-        } label: {
-          Text("Open Settings")
-            .font(OCPhone.body(13, weight: .medium))
-        }
-        .buttonStyle(.bordered)
-        .tint(OCPhone.accent)
-      default:
-        Button {
-          Task { await model.enablePhoneNotifications() }
-        } label: {
-          HStack(spacing: OWSpace.sm) {
-            if model.pushBusy { ProgressView().controlSize(.small) }
-            Text(model.pushBusy ? "Requesting…" : "Enable notifications")
-          }
-          .font(OCPhone.body(15, weight: .semibold))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, OWSpace.xs)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(OCPhone.accent)
-        .foregroundStyle(.black)
-        .disabled(model.pushBusy)
-      }
-
-      if let token = model.phonePushToken, model.pushAuthorization == .authorized {
-        Text("APNs token ends with \(token.suffix(6))")
-          .font(OCPhone.mono(11, weight: .regular))
-          .foregroundStyle(OCPhone.dim)
-      }
-      if model.phonePushToken != nil, model.isConfigured, model.pushAuthorization == .authorized {
-        HStack(spacing: OWSpace.xs) {
-          Image(systemName: model.macPhonePushReady ? "checkmark.circle.fill" : "circle.dashed")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(model.macPhonePushReady ? OCPhone.ok : OCPhone.dim)
-          Text(model.macPhonePushReady ? "The Mac sends alerts to this phone" : "Waiting for the Mac to accept the phone token")
-            .font(OCPhone.body(12, weight: .medium))
-            .foregroundStyle(model.macPhonePushReady ? OCPhone.ok : OCPhone.dim)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        if model.macPhonePushReady {
+    List {
+      Section {
+        LabeledContent("Permission", value: phonePermission)
+        switch model.pushAuthorization {
+        case .authorized, .provisional, .ephemeral:
           Button {
-            Task { await model.sendMacPhoneTest() }
+            model.sendLocalTestNotification()
           } label: {
-            Label("Test from Mac", systemImage: "paperplane")
-              .font(OCPhone.body(13, weight: .medium))
+            Label("Send Test Notification", systemImage: "bell.badge")
           }
-          .buttonStyle(.bordered)
+          if let token = model.phonePushToken {
+            LabeledContent("APNs Token", value: "Ends with \(token.suffix(6))")
+          }
+          if model.phonePushToken != nil, model.isConfigured, model.pushAuthorization == .authorized {
+            LabeledContent("Mac Relay", value: model.macPhonePushReady ? "Ready" : "Waiting")
+            if model.macPhonePushReady {
+              Button {
+                Task { await model.sendMacPhoneTest() }
+              } label: {
+                Label("Test from Mac", systemImage: "paperplane")
+              }
+            }
+          }
+        case .denied:
+          Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+              UIApplication.shared.open(url)
+            }
+          } label: {
+            Label("Open iOS Settings", systemImage: "gear")
+          }
+        default:
+          Button {
+            Task { await model.enablePhoneNotifications() }
+          } label: {
+            HStack(spacing: 8) {
+              if model.pushBusy { ProgressView().controlSize(.small) }
+              Text(model.pushBusy ? "Requesting…" : "Enable Notifications")
+            }
+          }
+          .disabled(model.pushBusy)
+        }
+      } header: {
+        Text("This iPhone")
+      } footer: {
+        if let footer = phoneFooter {
+          Text(footer)
+        }
+      }
+
+      if model.pushToken != nil {
+        Section {
+          Toggle("Watch Notifications", isOn: Binding(
+            get: { model.notificationsEnabled },
+            set: { model.setNotifications($0) }
+          ))
           .tint(OCPhone.accent)
-          if model.macTestSentAt != nil {
-            Text("The Mac sent a test alert to this iPhone.")
-              .font(OCPhone.body(12, weight: .medium))
-              .foregroundStyle(OCPhone.ok)
+          .disabled(model.notificationsBusy)
+
+          if let quietUntil = model.quietUntil, quietUntil > Date() {
+            LabeledContent("Quiet Until", value: quietUntil.formatted(date: .omitted, time: .shortened))
+          }
+
+          if let token = model.pushToken {
+            LabeledContent("Watch Token", value: "Ends with \(token.suffix(6))")
+          }
+
+          Button {
+            model.updateMacToken()
+          } label: {
+            HStack(spacing: 8) {
+              if model.tokenSyncBusy { ProgressView().controlSize(.small) }
+              Text("Update Mac Token")
+            }
+          }
+          .disabled(model.tokenSyncBusy)
+
+          Button(role: .destructive) {
+            showClearToken = true
+          } label: {
+            Text("Clear Mac Token")
+          }
+          .disabled(model.tokenSyncBusy)
+
+          Button {
+            model.sendTestPush()
+          } label: {
+            HStack(spacing: 8) {
+              if model.testPushBusy { ProgressView().controlSize(.small) }
+              Text(model.testPushBusy ? "Sending…" : "Send Test Notification")
+            }
+          }
+          .disabled(model.testPushBusy)
+        } header: {
+          Text("Apple Watch")
+        } footer: {
+          if let footer = watchFooter {
+            Text(footer)
           }
         }
       }
-      if let error = model.pushError {
-        Text(error)
-          .font(OCPhone.body(12))
-          .foregroundStyle(OCPhone.danger)
-          .fixedSize(horizontal: false, vertical: true)
+
+      if !notificationErrors.isEmpty {
+        Section {
+          ForEach(Array(notificationErrors.enumerated()), id: \.offset) { _, error in
+            Text(error)
+              .font(.footnote)
+              .foregroundStyle(OCPhone.danger)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
       }
     }
-    .phoneCard()
+    .listStyle(.insetGrouped)
+    .navigationTitle("Notifications")
+    .navigationBarTitleDisplayMode(.inline)
+    .alert("Clear the Mac’s Watch token?", isPresented: $showClearToken) {
+      Button("Cancel", role: .cancel) {}
+      Button("Clear Token", role: .destructive) { model.clearMacToken() }
+    } message: {
+      Text("Watch notifications stop until you tap Update Mac Token again.")
+    }
   }
 
-  private var statusText: String {
+  private var phonePermission: String {
     switch model.pushAuthorization {
-    case .authorized, .provisional, .ephemeral: "Notifications allowed"
-    case .denied: "Notifications are off in Settings"
-    case .notDetermined: "Not enabled yet"
+    case .authorized, .provisional, .ephemeral: "Allowed"
+    case .denied: "Off"
+    case .notDetermined: "Not Enabled"
     @unknown default: "Unknown"
     }
   }
 
-  private var statusColor: Color {
-    switch model.pushAuthorization {
-    case .authorized, .provisional, .ephemeral: OCPhone.ok
-    case .denied: OCPhone.danger
-    default: OCPhone.weak
+  private var phoneFooter: String? {
+    if model.testPushSentAt != nil {
+      return "Test notification sent. Tap it to open the session."
     }
+    if model.macTestSentAt != nil {
+      return "The Mac sent a test alert to this iPhone."
+    }
+    switch model.pushAuthorization {
+    case .authorized, .provisional, .ephemeral:
+      return "Tap a notification to open its session."
+    case .denied:
+      return "Notifications are off in iPhone Settings."
+    default:
+      return "Allow session alerts on this iPhone."
+    }
+  }
+
+  private var watchFooter: String? {
+    if let status = model.tokenSyncStatus { return status }
+    if model.testPushSentAt != nil { return "Sent to your Watch." }
+    if !model.notificationsEnabled { return "Watch alerts are off." }
+    return "Update the Mac token after reinstalling the Watch app."
+  }
+
+  private var notificationErrors: [String] {
+    [model.pushError, model.notificationsError, model.tokenSyncError, model.testPushError]
+      .compactMap { value in
+        guard let value, !value.isEmpty else { return nil }
+        return value
+      }
   }
 }

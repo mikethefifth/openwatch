@@ -1,45 +1,29 @@
-import UIKit
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
   @Bindable var model: PhoneModel
   @State private var showPaste = false
   @State private var showScan = false
   @State private var showManual = false
-  @State private var showLog = false
   @Environment(\.scenePhase) private var scenePhase
-  @State private var showClearToken = false
-  @State private var showSessions = false
-  @State private var deepLinkSession: SessionLink?
+  @State private var path: [PhoneRoute] = []
+  @State private var openCodeMissing = false
+  @State private var navigationReady = false
 
   var body: some View {
-    ZStack {
-      OCPhone.canvas.ignoresSafeArea()
-      ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
-          hero
-          if model.isConfigured {
-            serverCard
-            PhoneSessionsCard { showSessions = true }
-            PhoneNotificationsCard(model: model)
-            watchCard
-            LiveActivityCard(model: model)
-            refreshCard
-            VercelUsageCard(model: model)
-            appearanceCard
-            if let token = model.pushToken {
-              pushCard(token)
-            }
-            watchLogCard
-            actions
-          } else {
-            getStarted
-          }
-          footer
+    NavigationStack(path: $path) {
+      Group {
+        if model.isConfigured {
+          configuredList
+        } else {
+          onboardingList
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 28)
+      }
+      .navigationTitle("OpenWatch")
+      .navigationBarTitleDisplayMode(.large)
+      .navigationDestination(for: PhoneRoute.self) { route in
+        destination(for: route)
       }
     }
     .sheet(isPresented: $showPaste) {
@@ -51,7 +35,6 @@ struct ContentView: View {
     .sheet(isPresented: $showManual) {
       ManualPairingView(model: model)
     }
-    .buttonBorderShape(.roundedRectangle(radius: 8))
     .onChange(of: scenePhase) { _, phase in
       if phase == .background {
         if model.isConfigured { model.scheduleBackgroundRefresh() }
@@ -69,452 +52,373 @@ struct ContentView: View {
       if ProcessInfo.processInfo.environment["OC_RESTORE_TEST"] == "1" {
         Task { await model.restoreFromWatch() }
       }
-      if ProcessInfo.processInfo.environment["OC_DEMO_LOG"] == "1" { showLog = true }
+      if ProcessInfo.processInfo.environment["OC_DEMO_LOG"] == "1" {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+          path.append(.watchLog)
+        }
+      }
       if ProcessInfo.processInfo.environment["OC_DEMO_WIDGETS"] == "1" {
         Task { await LiveActivityController.sync(.demo, enabled: true) }
       }
       if let id = ProcessInfo.processInfo.environment["OC_OPEN_SESSION"], !id.isEmpty {
-        deepLinkSession = SessionLink(id: id)
+        openSession(id)
       }
       #endif
+      if let id = SessionRouter.shared.take() {
+        openSession(id)
+      }
+      DispatchQueue.main.async {
+        navigationReady = true
+      }
       Task { await model.refreshPushSettings() }
       if model.isConfigured { Task { await model.refreshNow() } }
     }
-    .sheet(isPresented: $showLog) {
-      WatchLogSheet(events: model.watchEvents) {
-        model.clearWatchLog()
-      }
-    }
-    .sheet(isPresented: $showSessions) {
-      PhoneSessionsView(model: model)
-    }
-    .sheet(item: $deepLinkSession) { link in
-      PhoneSessionDetailView(sessionID: link.id, config: model.config)
-    }
     .onOpenURL { url in
       guard url.scheme == "ocwatch" else { return }
-      if url.host == "session", let id = url.pathComponents.dropFirst().first, !id.isEmpty {
-        deepLinkSession = SessionLink(id: id)
+      if url.host == "opencode" {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        let sessionID = parts.count >= 2 && parts[0] == "session" ? parts[1] : nil
+        handOffToOpenCode(sessionID: sessionID)
+        return
       }
+      if url.host == "session", let id = url.pathComponents.dropFirst().first, !id.isEmpty {
+        openSession(id)
+      }
+    }
+    .alert("OpenCode isn’t installed", isPresented: $openCodeMissing) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text("Install the OpenCode app to open chats there, or keep using the session screen in OpenWatch.")
     }
     .onReceive(NotificationCenter.default.publisher(for: .openCodeSessionRequested)) { _ in
       if let id = SessionRouter.shared.take() {
-        deepLinkSession = SessionLink(id: id)
+        openSession(id)
       }
     }
   }
 
-  private var hero: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 10) {
-        ZStack {
-          RoundedRectangle(cornerRadius: 12, style: .continuous).fill(OCPhone.accent.opacity(0.15))
-          Text(">_").font(OCPhone.mono(17, weight: .heavy)).foregroundStyle(OCPhone.accent)
+  @ViewBuilder
+  private func destination(for route: PhoneRoute) -> some View {
+    switch route {
+    case .sessions:
+      PhoneSessionsView(model: model)
+    case .watch:
+      WatchDetailView(model: model)
+    case .server:
+      ServerDetailView(model: model)
+    case .notifications:
+      NotificationsDetailView(model: model)
+    case .refresh:
+      RefreshDetailView(model: model)
+    case .appearance:
+      AppearanceDetailView(model: model)
+    case .tokenPass:
+      TokenPassDetailView(model: model)
+    case .watchLog:
+      WatchLogView(events: model.watchEvents) {
+        model.clearWatchLog()
+      }
+    case let .session(id):
+      PhoneSessionDetailView(sessionID: id, config: model.config)
+    }
+  }
+
+  // MARK: Configured list
+
+  private var configuredList: some View {
+    List {
+      Section {
+        NavigationLink(value: PhoneRoute.sessions) {
+          SettingsRow(
+            icon: "bubble.left.and.bubble.right.fill",
+            tint: OCPhone.accent,
+            glyph: .black,
+            title: "Sessions"
+          )
         }
-        .frame(width: 44, height: 44)
-        OpenWatchWordmark(color: OCPhone.text)
-          .frame(height: 22)
-        Spacer()
-      }
-      Text("Your sessions, on your wrist.")
-        .font(OCPhone.body(28, weight: .semibold))
-        .foregroundStyle(OCPhone.text)
-      Text("Pair once here, then approve tools, answer questions and reply from the Watch.")
-        .font(OCPhone.body(15))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-  }
-
-  private var getStarted: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 12) {
-        stepRow("1", Text("Run \(Text("opencode pair").font(OCPhone.mono(13, weight: .medium)).foregroundStyle(OCPhone.accent)) in a terminal on the Mac."))
-        stepRow("2", Text("Scan the QR code, or paste the pairing link."))
-        stepRow("3", Text("Open the Watch app. It fills itself in."))
-      }
-      .phoneCard()
-
-      Button {
-        showScan = true
-      } label: {
-        Label("Scan QR code", systemImage: "qrcode.viewfinder")
-          .font(OCPhone.body(16, weight: .semibold))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 4)
-      }
-      .buttonStyle(.borderedProminent)
-      .tint(OCPhone.accent)
-      .foregroundStyle(.black)
-
-      Button {
-        showPaste = true
-      } label: {
-        Label("Paste pairing link", systemImage: "doc.on.clipboard")
-          .font(OCPhone.body(16, weight: .medium))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 4)
-      }
-      .buttonStyle(.bordered)
-      .tint(OCPhone.accent)
-
-      Button {
-        Task { await model.restoreFromWatch() }
-      } label: {
-        HStack(spacing: 7) {
-          if model.restoring { ProgressView().controlSize(.small) }
-          Text(model.restoring ? "Asking the Watch…" : "Restore from Watch")
+        NavigationLink(value: PhoneRoute.watch) {
+          SettingsRow(
+            icon: "applewatch",
+            tint: .gray,
+            title: "Apple Watch",
+            value: watchValue
+          )
         }
-        .font(OCPhone.body(16, weight: .medium))
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
-      }
-      .buttonStyle(.bordered)
-      .tint(OCPhone.accent)
-      .disabled(model.restoring)
-
-      if let error = model.restoreError {
-        Text(error)
-          .font(OCPhone.body(13))
-          .foregroundStyle(OCPhone.danger)
-          .fixedSize(horizontal: false, vertical: true)
+        NavigationLink(value: PhoneRoute.server) {
+          SettingsRow(
+            icon: "server.rack",
+            tint: .blue,
+            title: "Server",
+            value: statusText
+          )
+        }
       }
 
-      Button("Set up manually") { showManual = true }
-        .font(OCPhone.body(14, weight: .medium))
-        .foregroundStyle(OCPhone.weak)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 2)
-    }
-  }
-
-  private var serverCard: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text("SERVER").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-        Spacer()
-        statusPill
-      }
-      if let config = model.config {
-        Text(config.displayName).font(OCPhone.body(19, weight: .semibold)).foregroundStyle(OCPhone.text)
-        HStack(spacing: 6) {
-          Text(config.displayAddress).font(OCPhone.mono(12, weight: .regular)).foregroundStyle(OCPhone.weak)
-          if config.urls.count > 1 {
-            Text("· \(config.urls.count) addresses")
-              .font(OCPhone.mono(11, weight: .regular))
-              .foregroundStyle(OCPhone.dim)
-          }
-          if let version = model.info?.version {
-            Text("·").foregroundStyle(OCPhone.dim)
-            Text("v\(version)").font(OCPhone.mono(12, weight: .regular)).foregroundStyle(OCPhone.dim)
+      Section("General") {
+        NavigationLink(value: PhoneRoute.notifications) {
+          SettingsRow(
+            icon: "bell.badge.fill",
+            tint: .red,
+            title: "Notifications",
+            value: notificationsValue
+          )
+        }
+        Toggle(isOn: Binding(
+          get: { model.liveActivityEnabled },
+          set: { model.setLiveActivity($0) }
+        )) {
+          HStack(spacing: 12) {
+            SettingsIcon(systemName: "dot.radiowaves.left.and.right", tint: .indigo)
+            Text("Live Activity")
+              .font(.body)
           }
         }
+        .tint(OCPhone.accent)
+
+        NavigationLink(value: PhoneRoute.refresh) {
+          SettingsRow(
+            icon: "arrow.clockwise",
+            tint: .teal,
+            title: "Refresh",
+            value: model.cadence.label
+          )
+        }
+        NavigationLink(value: PhoneRoute.appearance) {
+          SettingsRow(
+            icon: "paintpalette.fill",
+            tint: OCPhone.accent,
+            glyph: .black,
+            title: "Appearance"
+          )
+        }
       }
-      if case let .failed(message) = model.status {
-        Text(message).font(OCPhone.body(13)).foregroundStyle(OCPhone.danger)
-          .fixedSize(horizontal: false, vertical: true)
-        Button("Try again") { Task { await model.verify() } }
-          .font(OCPhone.body(13, weight: .medium))
-          .buttonStyle(.bordered)
-          .tint(OCPhone.accent)
+
+      Section("Usage") {
+        NavigationLink(value: PhoneRoute.tokenPass) {
+          SettingsRow(
+            icon: "bolt.fill",
+            tint: .orange,
+            title: "Token Pass",
+            value: tokenPassValue
+          )
+        }
+      }
+
+      Section {
+        NavigationLink(value: PhoneRoute.watchLog) {
+          SettingsRow(
+            icon: "exclamationmark.triangle.fill",
+            tint: .gray,
+            title: "Watch Log",
+            value: watchLogValue
+          )
+        }
+      } header: {
+        Text("Support")
+      } footer: {
+        Text("OpenWatch \(AppBuild.display)")
       }
     }
-    .phoneCard()
+    .listStyle(.insetGrouped)
   }
 
-  private var watchCard: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text("APPLE WATCH").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-        Spacer()
-        Image(systemName: model.watch.reachable ? "checkmark.circle.fill" : "applewatch")
-          .foregroundStyle(model.watch.reachable ? OCPhone.ok : OCPhone.weak)
-      }
-      Text(model.watch.summary).font(OCPhone.body(15, weight: .medium)).foregroundStyle(OCPhone.text)
-      if let sent = model.sentToWatchAt {
-        Text("Sent \(sent.formatted(date: .omitted, time: .shortened))")
-          .font(OCPhone.mono(11, weight: .regular))
-          .foregroundStyle(OCPhone.dim)
-      }
-      if !model.watch.reachable && model.watch.installed {
-        Button("Send again") { model.resendToWatch() }
-          .font(OCPhone.body(13, weight: .medium))
-          .buttonStyle(.bordered)
-          .tint(OCPhone.accent)
-      }
+  private var watchValue: String {
+    if !model.watch.supported { return "Unavailable" }
+    if model.watch.reachable { return "Connected" }
+    if !model.watch.paired { return "Not Paired" }
+    if !model.watch.installed { return "Not Installed" }
+    if model.watch.activationError != nil { return "Connecting…" }
+    return "Not Nearby"
+  }
+
+  private var statusText: String {
+    switch model.status {
+    case .connected: "Connected"
+    case .failed: "Offline"
+    case .checking: "Checking…"
+    case .idle: "Not Paired"
     }
-    .phoneCard()
   }
 
-  private func pushCard(_ token: String) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("WATCH PUSH").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-      Text("Tap Update Mac token to hand this Watch’s token to the Mac. Do it again after reinstalling the Watch app.")
-        .font(OCPhone.body(13))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-      Text("Ends with \(token.suffix(6))")
-        .font(OCPhone.mono(10, weight: .regular))
-        .foregroundStyle(OCPhone.dim)
-      Toggle("Watch notifications", isOn: Binding(
-        get: { model.notificationsEnabled },
-        set: { model.setNotifications($0) }
-      ))
-      .font(OCPhone.body(14, weight: .medium))
-      .tint(OCPhone.accent)
-      .disabled(model.notificationsBusy)
+  private var notificationsValue: String {
+    switch model.pushAuthorization {
+    case .authorized, .provisional, .ephemeral: "On"
+    case .denied, .notDetermined: "Off"
+    @unknown default: "Off"
+    }
+  }
 
-      if let quietUntil = model.quietUntil, quietUntil > Date() {
-        Text("Quiet until \(quietUntil.formatted(date: .omitted, time: .shortened)) while you’re at the Mac")
-          .font(OCPhone.body(12))
-          .foregroundStyle(OCPhone.dim)
-          .fixedSize(horizontal: false, vertical: true)
+  private var tokenPassValue: String {
+    if let usage = model.usage {
+      var parts: [String] = []
+      if let window = usage.window {
+        parts.append("5h \(percent(window.fractionUsed))")
+      }
+      if let monthly = usage.passFraction {
+        parts.append("mo \(percent(monthly))")
+      }
+      if parts.isEmpty, let remaining = usage.passRemainingUSD {
+        parts.append(money(remaining))
+      }
+      if !parts.isEmpty { return parts.joined(separator: " · ") }
+      if let balance = usage.balanceUSD { return money(balance) }
+      return "Connected"
+    }
+    if model.hasUsageKey {
+      return model.usageBusy ? "Fetching…" : "Connected"
+    }
+    return "Not Connected"
+  }
+
+  private var watchLogValue: String? {
+    model.watchEvents.isEmpty ? nil : "\(model.watchEvents.count)"
+  }
+
+  private func percent(_ value: Double) -> String {
+    "\(Int((value * 100).rounded()))%"
+  }
+
+  private func money(_ value: Double) -> String {
+    String(format: "$%.2f", value)
+  }
+
+  // MARK: Onboarding list
+
+  private var onboardingList: some View {
+    List {
+      Section {
+        VStack(spacing: 10) {
+          OpenWatchMark(showsBackground: true)
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+          Text("Your sessions, on your wrist.")
+            .font(.title3.weight(.semibold))
+          Text("Pair with OpenCode on your Mac.")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
       }
 
-      if let error = model.notificationsError {
-        Text(error).font(OCPhone.body(12)).foregroundStyle(OCPhone.danger)
+      Section("Get Started") {
+        onboardingStep(1, "Run ", code: "opencode pair", " on your Mac.")
+        onboardingStep(2, "Scan the QR code or paste the pairing link.")
+        onboardingStep(3, "Open OpenWatch on your Apple Watch.")
       }
 
-      HStack(spacing: 8) {
+      Section {
         Button {
-          model.updateMacToken()
+          showScan = true
         } label: {
-          HStack(spacing: 7) {
-            if model.tokenSyncBusy { ProgressView().controlSize(.small) }
-            Text("Update Mac token")
-          }
-          .font(OCPhone.body(13, weight: .medium))
-          .frame(maxWidth: .infinity)
+          SettingsRow(
+            icon: "qrcode.viewfinder",
+            tint: OCPhone.accent,
+            glyph: .black,
+            title: "Scan QR Code",
+            titleColor: OCPhone.accent
+          )
         }
-        .buttonStyle(.bordered)
-        .tint(OCPhone.accent)
-        .disabled(model.tokenSyncBusy)
-
-        Button(role: .destructive) {
-          showClearToken = true
+        Button {
+          showPaste = true
         } label: {
-          Text("Clear token")
-            .font(OCPhone.body(13, weight: .medium))
-            .frame(maxWidth: .infinity)
+          SettingsRow(
+            icon: "doc.on.clipboard",
+            tint: .blue,
+            title: "Paste Pairing Link",
+            titleColor: OCPhone.accent
+          )
         }
-        .buttonStyle(.bordered)
-        .tint(OCPhone.danger)
-        .disabled(model.tokenSyncBusy)
-      }
-
-      if let status = model.tokenSyncStatus {
-        Text(status)
-          .font(OCPhone.body(12, weight: .medium))
-          .foregroundStyle(OCPhone.ok)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-
-      if let error = model.tokenSyncError {
-        Text(error)
-          .font(OCPhone.body(12))
-          .foregroundStyle(OCPhone.danger)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-
-      Button {
-        model.sendTestPush()
-      } label: {
-        HStack(spacing: 7) {
-          if model.testPushBusy { ProgressView().controlSize(.small) }
-          Text(model.testPushBusy ? "Sending…" : "Send test notification")
+        Button {
+          Task { await model.restoreFromWatch() }
+        } label: {
+          SettingsRow(
+            icon: "applewatch",
+            tint: .green,
+            title: model.restoring ? "Asking Watch…" : "Restore from Watch",
+            titleColor: OCPhone.accent
+          )
         }
-        .font(OCPhone.body(13, weight: .medium))
-      }
-      .buttonStyle(.bordered)
-      .tint(OCPhone.accent)
-      .disabled(model.testPushBusy)
-
-      if model.testPushSentAt != nil {
-        Text("Sent to your Watch")
-          .font(OCPhone.body(12, weight: .medium))
-          .foregroundStyle(OCPhone.ok)
-      }
-
-      if let error = model.testPushError {
-        Text(error)
-          .font(OCPhone.body(12))
-          .foregroundStyle(OCPhone.danger)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-    .phoneCard()
-    .alert("Clear the Mac’s Watch token?", isPresented: $showClearToken) {
-      Button("Cancel", role: .cancel) {}
-      Button("Clear token", role: .destructive) { model.clearMacToken() }
-    } message: {
-      Text("Push notifications stop until you tap Update Mac token again.")
-    }
-  }
-
-  private var refreshCard: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("REFRESH").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-      Text("How often the Watch checks while a run is active. An idle Watch backs off to a minute, and Low Power Mode to two.")
-        .font(OCPhone.body(13))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-      Picker("Active refresh", selection: Binding(
-        get: { model.cadence },
-        set: { model.setCadence($0) }
-      )) {
-        ForEach(RefreshCadence.allCases) { cadence in
-          Text(cadence.label).tag(cadence)
+        .disabled(model.restoring)
+        Button {
+          showManual = true
+        } label: {
+          SettingsRow(
+            icon: "keyboard",
+            tint: .gray,
+            title: "Set Up Manually",
+            titleColor: OCPhone.accent
+          )
         }
-      }
-      .pickerStyle(.segmented)
-    }
-    .phoneCard()
-  }
-
-  private var appearanceCard: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text("APPEARANCE").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-        Spacer()
-        if model.accentHex != AccentTheme.defaultHex {
-          Button("Reset") { model.resetAccent() }
-            .font(OCPhone.body(12, weight: .medium))
-            .foregroundStyle(OCPhone.weak)
-        }
-      }
-      Text("The accent used on both screens and the complication.")
-        .font(OCPhone.body(13))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
-
-      HStack(spacing: 8) {
-        ForEach(AccentTheme.presets, id: \.self) { hex in
-          Button {
-            model.setAccent(hex)
-          } label: {
-            Circle()
-              .fill(Color(hex: hex))
-              .frame(width: 26, height: 26)
-              .overlay(
-                Circle().strokeBorder(.white.opacity(model.accentHex == hex ? 0.9 : 0.1), lineWidth: 2)
-              )
+      } footer: {
+        VStack(alignment: .leading, spacing: 6) {
+          if let error = model.restoreError {
+            Text(error).foregroundStyle(OCPhone.danger)
           }
-          .buttonStyle(.plain)
+          Text("OpenWatch \(AppBuild.display)")
         }
       }
-
-      ColorPicker("Custom colour", selection: Binding(
-        get: { AccentStore.shared.color },
-        set: { model.setAccent(AccentTheme.hex(from: $0)) }
-      ))
-      .font(OCPhone.body(14, weight: .medium))
-      .tint(OCPhone.accent)
     }
-    .phoneCard()
+    .listStyle(.insetGrouped)
   }
 
-  private var watchLogCard: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text("WATCH LOG").font(OCPhone.mono(11)).tracking(1.4).foregroundStyle(OCPhone.dim)
-        Spacer()
-        Text("\(model.watchEvents.count)")
-          .font(OCPhone.mono(10))
-          .foregroundStyle(OCPhone.weak)
-      }
-      if let event = model.watchEvents.first(where: { $0.kind != "trace" }) {
-        Text(event.message)
-          .font(OCPhone.body(14, weight: .medium))
-          .foregroundStyle(OCPhone.text)
-          .fixedSize(horizontal: false, vertical: true)
-        Text("\(event.kind) · \(event.date.formatted(date: .abbreviated, time: .shortened))")
-          .font(OCPhone.mono(10, weight: .regular))
-          .foregroundStyle(OCPhone.dim)
-      } else {
-        Text("No errors yet. Failed replies and approvals land here.")
-          .font(OCPhone.body(13))
-          .foregroundStyle(OCPhone.weak)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      Button("View log") { showLog = true }
-        .font(OCPhone.body(13, weight: .medium))
-        .buttonStyle(.bordered)
-        .tint(OCPhone.accent)
-    }
-    .phoneCard()
-  }
-
-  private var actions: some View {
-    VStack(spacing: 10) {
-      Button {
-        showScan = true
-      } label: {
-        Label("Pair another server", systemImage: "qrcode.viewfinder")
-          .font(OCPhone.body(15, weight: .medium))
-          .frame(maxWidth: .infinity)
-      }
-      .buttonStyle(.bordered)
-      .tint(OCPhone.accent)
-
-      Button(role: .destructive) { model.unpair() } label: {
-        Text("Unpair").font(OCPhone.body(15, weight: .medium)).frame(maxWidth: .infinity)
-      }
-      .buttonStyle(.borderless)
-      .foregroundStyle(OCPhone.danger)
-    }
-  }
-
-  private var statusPill: some View {
-    HStack(spacing: 5) {
-      Circle().fill(pillColor).frame(width: 6, height: 6)
-      Text(pillLabel).font(OCPhone.mono(10))
-    }
-    .foregroundStyle(pillColor)
-    .padding(.horizontal, 8)
-    .padding(.vertical, 4)
-    .background(Capsule().fill(pillColor.opacity(0.12)))
-  }
-
-  private var pillColor: Color {
-    switch model.status {
-    case .connected: OCPhone.ok
-    case .failed: OCPhone.danger
-    case .checking, .idle: OCPhone.weak
-    }
-  }
-
-  private var pillLabel: String {
-    switch model.status {
-    case .connected: "CONNECTED"
-    case .failed: "OFFLINE"
-    case .checking: "CHECKING"
-    case .idle: "NOT PAIRED"
-    }
-  }
-
-  private var footer: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text("Works over your local network or an \(Text("opencode pair --remote").font(OCPhone.mono(11, weight: .regular))) tunnel. The watch talks to the server directly; this app only hands over the address and token.")
-        .font(OCPhone.body(12))
-        .foregroundStyle(OCPhone.dim)
-        .fixedSize(horizontal: false, vertical: true)
-      Text("OpenWatch \(AppBuild.display)")
-        .font(OCPhone.mono(10, weight: .regular))
-        .foregroundStyle(OCPhone.dim)
-        .padding(.top, 4)
-    }
-  }
-
-  private func stepRow(_ number: String, _ text: Text) -> some View {
-    HStack(alignment: .top, spacing: 10) {
-      Text(number)
-        .font(OCPhone.mono(12))
+  private func onboardingStep(_ number: Int, _ first: String, code: String? = nil, _ rest: String = "") -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      Text("\(number)")
+        .font(.footnote.weight(.semibold))
         .foregroundStyle(OCPhone.accent)
-        .frame(width: 14, alignment: .leading)
-      text
-        .font(OCPhone.body(14))
-        .foregroundStyle(OCPhone.weak)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 24, height: 24)
+        .background(Circle().fill(OCPhone.accent.opacity(0.15)))
+      Group {
+        if let code {
+          (Text(first) + Text(code).font(.callout.monospaced()) + Text(rest))
+        } else {
+          Text(first + rest)
+        }
+      }
+      .font(.body)
+      .foregroundStyle(.primary)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(minHeight: 40)
+  }
+
+  // MARK: Deep links
+
+  /// Widgets and Live Activities can only launch their containing app, so the
+  /// phone Live Activity hands OpenWatch a session URL and OpenWatch bounces
+  /// it to the OpenCode app. If OpenCode is missing, fall back to the
+  /// in-app session screen for that session.
+  private func handOffToOpenCode(sessionID: String?) {
+    let target = SessionDeepLink.openCode(sessionID: sessionID)
+    UIApplication.shared.open(target, options: [:]) { success in
+      guard !success else { return }
+      Task { @MainActor in
+        if let sessionID {
+          openSession(sessionID)
+        } else {
+          openCodeMissing = true
+        }
+      }
+    }
+  }
+
+  /// Push a session after the navigation stack has installed its destination,
+  /// so cold-launch deep links land reliably.
+  private func openSession(_ id: String) {
+    if navigationReady {
+      if path.last != .session(id) {
+        path.append(.session(id))
+      }
+    } else {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        if path.last != .session(id) {
+          path.append(.session(id))
+        }
+      }
     }
   }
 }

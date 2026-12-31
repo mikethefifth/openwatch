@@ -6,22 +6,30 @@ not in this repo yet — see "What the Mac still needs" at the end.
 
 ## What the phone does now
 
-- **PHONE NOTIFICATIONS card** — asks for notification permission, registers
-  with APNs, stores the device token (`phone.push.token` in defaults) and can
-  fire a local test notification for the session that most needs attention.
-  Tapping any notification with `sessionID` (or `sessionId`) in its payload
-  opens that session.
-- **SESSIONS card / session screen** (`App/PhoneSessionViews.swift`) — lists
-  sessions using `SnapshotService`, and opens a detail view with the
-  transcript, pending permission cards (Allow once / Always / Reject),
-  question forms (single choice, multi-select, boolean, free text), Stop while
-  a run is in flight, and a composer that sends prompts. It polls messages
-  every 2.5 s and attention (permissions/forms) every ~5 s while open.
+- **Notifications page** — opened from the main Settings-style list: asks for
+  notification permission, registers with APNs, stores the device token
+  (`phone.push.token` in defaults) and can fire a local test notification for
+  the session that most needs attention. Tapping any notification with
+  `sessionID` (or `sessionId`) in its payload opens that session.
+- **Sessions row / chat screen** (`App/PhoneSessionViews.swift`,
+  `App/PhoneChatView.swift`) — lists sessions using `SnapshotService`, and
+  opens a chat view with Markdown prose, collapsed activity summaries that
+  expand into compact thought/tool rows (with command, diff and output bands),
+  pending permission cards (Allow once / Always / Reject), question forms
+  (single choice, multi-select, boolean, free text), Stop while a run is in
+  flight, an Open in OpenCode button, and a composer that sends prompts. It
+  polls messages every 2 s while working (5 s idle) and attention
+  (permissions/forms) every 5 s while open.
 - **Deep links** — URL scheme `ocwatch://`:
-  - `ocwatch://session/<id>` opens the session screen (used by notifications,
-    the Sessions widget and the Live Activity).
-  - Home/Lock Screen widgets and the Live Activity lock-screen view link to
-    the session that needs attention first, then the newest working one.
+  - `ocwatch://session/<id>` opens the in-app chat screen (used by
+    notifications and the Sessions widget).
+  - `ocwatch://opencode/session/<id>` (and `ocwatch://opencode` without a
+    session) is the Live Activity handoff: widgets can only launch their own
+    containing app, so OpenWatch receives the URL and opens
+    `opencode://session/<id>` (or `opencode://last-session`) in the OpenCode
+    app. If OpenCode is not installed, it falls back to the in-app session.
+  - The Live Activity mirrored in the Apple Watch Smart Stack still uses
+    `ocwatch://session/<id>` to launch the Watch app directly.
 - **Background refresh** — `BGAppRefreshTask` id
   `com.freddymurrays.ocwatch.refresh` (scheduled when the app backgrounds,
   earliest 15 min). It runs the same glance refresh as the foreground poll and
@@ -135,8 +143,8 @@ to APNs directly with your `.p8` key.
   reports `hasPhoneToken`, `hasLiveActivityStartToken`, `activities`.
 - **App wiring**: when the phone registers its APNs token (or the ActivityKit
   tokens change), `PhoneModel` calls those RPCs on the paired server. The
-  PHONE NOTIFICATIONS card shows "The Mac sends alerts to this phone" and a
-  "Test from Mac" button once the Mac has accepted the token.
+  Notifications page shows "Ready" and a "Test from Mac" button once the Mac
+  has accepted the token.
 
 To use it: point a copy of `packages/opencode-relay-hook` from the fork at the
 OpenCode server (plugins are registered by absolute path in
@@ -149,11 +157,12 @@ covers all three.
 
 ## Testing without APNs
 
-- **Local notification**: PHONE NOTIFICATIONS → Enable notifications → Send
-  test notification. It carries `sessionID` when a session is known.
+- **Local notification**: Notifications → Enable Notifications → Send Test
+  Notification. It carries `sessionID` when a session is known.
 - **Simulated push**: `xcrun simctl push booted com.freddymurrays.ocwatch
   payload.json` delivers the same payloads to a booted Simulator.
 - **Deep link**: `xcrun simctl openurl booted ocwatch://session/ses_123`.
+  The Live Activity handoff is `ocwatch://opencode/session/ses_123`.
 - **Live Activity tokens**: start an activity (run a session, or
   `OC_DEMO_WIDGETS=1`) and read defaults:
   `phone.liveactivity.startToken` and `phone.liveactivity.activityTokens`.
