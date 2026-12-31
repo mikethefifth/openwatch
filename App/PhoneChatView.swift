@@ -21,6 +21,8 @@ struct PhoneSessionDetailView: View {
   @State private var openReasoning: Set<String> = []
   @State private var openDetails: Set<String> = []
   @State private var openActivities: [String: Bool] = [:]
+  @State private var copiedTurnID: String?
+  @State private var copyResetTask: Task<Void, Never>?
   @State private var isAtBottom = true
   @State private var didInitialScroll = false
   @State private var serverSaysActive = false
@@ -361,8 +363,8 @@ struct PhoneSessionDetailView: View {
     switch item {
     case let .user(_, text):
       userMessage(text)
-    case let .assistant(_, blocks):
-      assistantTurn(blocks)
+    case let .assistant(id, blocks):
+      assistantTurn(id: id, blocks: blocks)
     }
   }
 
@@ -390,25 +392,67 @@ struct PhoneSessionDetailView: View {
   }
 
   @ViewBuilder
-  private func assistantTurn(_ blocks: [AssistantBlockItem]) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      ForEach(blocks) { block in
-        switch block {
-        case let .prose(_, text):
-          PhoneMarkdownView(text: text)
-        case let .activity(id, steps):
-          ActivityGroupRow(
-            groupID: id,
-            steps: steps,
-            isLive: snapshot?.state == .working,
-            openGroups: $openActivities,
-            openReasoning: $openReasoning,
-            openDetails: $openDetails
-          )
+  private func assistantTurn(id: String, blocks: [AssistantBlockItem]) -> some View {
+    VStack(alignment: .leading, spacing: OWSpace.xs) {
+      VStack(alignment: .leading, spacing: 14) {
+        ForEach(blocks) { block in
+          switch block {
+          case let .prose(_, text):
+            PhoneMarkdownView(text: text)
+          case let .activity(id, steps):
+            ActivityGroupRow(
+              groupID: id,
+              steps: steps,
+              isLive: snapshot?.state == .working,
+              openGroups: $openActivities,
+              openReasoning: $openReasoning,
+              openDetails: $openDetails
+            )
+          }
         }
+      }
+      if let response = responseText(from: blocks) {
+        copyButton(turnID: id, text: response)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The prose of one assistant turn — what "copy response" copies. Reasoning
+  /// and tool rows stay behind.
+  private func responseText(from blocks: [AssistantBlockItem]) -> String? {
+    let text = blocks.compactMap { block -> String? in
+      guard case let .prose(_, text) = block else { return nil }
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed.isEmpty ? nil : trimmed
+    }.joined(separator: "\n\n")
+    return text.isEmpty ? nil : text
+  }
+
+  /// A small glyph tucked under the response; tapping copies the whole reply
+  /// and briefly turns into a checkmark.
+  private func copyButton(turnID: String, text: String) -> some View {
+    let copied = copiedTurnID == turnID
+    return Button {
+      UIPasteboard.general.string = text
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      copiedTurnID = turnID
+      copyResetTask?.cancel()
+      copyResetTask = Task { @MainActor in
+        try? await Task.sleep(for: .seconds(1.6))
+        guard !Task.isCancelled else { return }
+        if copiedTurnID == turnID { copiedTurnID = nil }
+      }
+    } label: {
+      Image(systemName: copied ? "checkmark" : "doc.on.doc")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(copied ? OWColor.success : OWColor.textTertiary)
+        .frame(width: 32, height: 28, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(copied ? "Copied" : "Copy response")
+    .animation(.easeInOut(duration: 0.15), value: copied)
   }
 
   private var conversationItems: [ConversationItem] {
