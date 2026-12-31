@@ -280,6 +280,33 @@ enum RunState: String, Codable, Equatable, Sendable {
   }
 }
 
+/// A prompt waiting in the session inbox: it has been accepted by the server
+/// but not yet delivered to the agent. `steer` joins the current run; `queue`
+/// waits for the run to finish.
+struct QueuedPrompt: Decodable, Sendable, Identifiable, Equatable {
+  struct Payload: Decodable, Sendable, Equatable {
+    var text: String?
+  }
+
+  struct Time: Decodable, Sendable, Equatable {
+    var created: Double?
+  }
+
+  var id: String
+  var sessionID: String?
+  var type: String?
+  var delivery: String?
+  var payload: Payload?
+  var text: String?
+  var time: Time?
+
+  var prompt: String {
+    (payload?.text ?? text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  var isUser: Bool { (type ?? "user") == "user" }
+}
+
 struct SessionSnapshot: Codable, Identifiable, Sendable, Hashable {
   var session: SessionSummary
   var state: RunState

@@ -155,6 +155,30 @@ struct OpenCodeAPI: Sendable {
     return page.data
   }
 
+  /// Prompts sitting in the server inbox, oldest first. Unlike messages,
+  /// queued prompts have not been delivered to the agent yet.
+  func inbox(sessionID: String) async throws -> [QueuedPrompt] {
+    let endpoint = try url(path: "/api/session/\(sessionID)/inbox")
+    let (data, _) = try await send(request(endpoint))
+    if let list = try? JSONDecoder().decode([QueuedPrompt].self, from: data) {
+      return list
+    }
+    if let envelope = try? JSONDecoder().decode(DataEnvelope<[QueuedPrompt]>.self, from: data) {
+      return envelope.data
+    }
+    struct Page: Decodable { var data: [QueuedPrompt] }
+    if let page = try? JSONDecoder().decode(Page.self, from: data) {
+      return page.data
+    }
+    throw APIError.message("Couldn’t read queued messages")
+  }
+
+  /// Removes one prompt from the server inbox: a queued or steered message
+  /// that has not been handed to the agent yet.
+  func removeQueuedPrompt(sessionID: String, inboxID: String) async throws {
+    _ = try await send(request(try url(path: "/api/session/\(sessionID)/inbox/\(inboxID)"), method: "DELETE"))
+  }
+
   func permissions(directory: String) async throws -> [PermissionRequest] {
     let page: PermissionPage = try await decoded("/api/permission/request", query: [
       URLQueryItem(name: "location[directory]", value: directory),

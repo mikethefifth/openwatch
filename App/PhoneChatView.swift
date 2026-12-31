@@ -23,6 +23,8 @@ struct PhoneSessionDetailView: View {
   @State private var openActivities: [String: Bool] = [:]
   @State private var copiedTurnID: String?
   @State private var copyResetTask: Task<Void, Never>?
+  @State private var queued: [QueuedPrompt] = []
+  @State private var removingQueued: Set<String> = []
   @State private var isAtBottom = true
   @State private var didInitialScroll = false
   @State private var serverSaysActive = false
@@ -319,7 +321,7 @@ struct PhoneSessionDetailView: View {
   @ViewBuilder
   private var transcript: some View {
     let items = conversationItems
-    if items.isEmpty {
+    if items.isEmpty && queued.isEmpty {
       if let preview = snapshot?.preview, !preview.isEmpty {
         PhoneMarkdownView(text: preview)
       } else if snapshot == nil {
@@ -337,7 +339,93 @@ struct PhoneSessionDetailView: View {
         ForEach(items) { item in
           conversationView(item)
         }
+        if !queued.isEmpty {
+          queuedPromptsView
+        }
       }
+    }
+  }
+
+  // MARK: Queued prompts
+
+  /// Prompts accepted by the server but not yet handed to the agent: they sit
+  /// in the session inbox, not in the transcript. Shown under the last message
+  /// as pending user bubbles until they are delivered (or removed).
+  private var queuedPromptsView: some View {
+    VStack(alignment: .leading, spacing: OWSpace.sm) {
+      HStack(spacing: OWSpace.xs) {
+        Image(systemName: "clock")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(OCPhone.accent)
+        Text("QUEUED")
+          .font(OCPhone.mono(11))
+          .tracking(1.4)
+          .foregroundStyle(OCPhone.accent)
+        if queued.count > 1 {
+          Text("\(queued.count)")
+            .font(OCPhone.mono(11, weight: .medium))
+            .foregroundStyle(OCPhone.dim)
+        }
+        Spacer(minLength: 0)
+      }
+      ForEach(queued) { prompt in
+        queuedRow(prompt)
+      }
+    }
+    .id("queued")
+    .accessibilityElement(children: .contain)
+  }
+
+  private func queuedRow(_ prompt: QueuedPrompt) -> some View {
+    let removing = removingQueued.contains(prompt.id)
+    return HStack(alignment: .top) {
+      Spacer(minLength: 52)
+      VStack(alignment: .trailing, spacing: OWSpace.xs) {
+        Text(PhoneInlineMarkdown.attributed(prompt.prompt, size: 16, color: OCPhone.text.opacity(0.88)))
+          .lineSpacing(4)
+          .textSelection(.enabled)
+          .padding(.horizontal, OWSpace.lg)
+          .padding(.vertical, OWSpace.md)
+          .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+              .fill(OCPhone.userBubble.opacity(0.5))
+              .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                  .strokeBorder(OCPhone.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+              )
+          )
+          .opacity(removing ? 0.4 : 1)
+        HStack(spacing: OWSpace.sm) {
+          Text(prompt.delivery == "steer" ? "Steer · joins this run" : "Queued · waits for this run to end")
+            .font(OCPhone.body(11, weight: .medium))
+            .foregroundStyle(OCPhone.dim)
+          Button {
+            Task { await removeQueued(prompt) }
+          } label: {
+            Image(systemName: removing ? "ellipsis" : "xmark.circle")
+              .font(.system(size: 13, weight: .medium))
+              .foregroundStyle(OCPhone.weak)
+              .frame(width: 28, height: 28)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .disabled(removing)
+          .accessibilityLabel("Remove queued message")
+        }
+      }
+    }
+  }
+
+  private func removeQueued(_ prompt: QueuedPrompt) async {
+    guard let api, !removingQueued.contains(prompt.id) else { return }
+    removingQueued.insert(prompt.id)
+    defer { removingQueued.remove(prompt.id) }
+    do {
+      try await api.removeQueuedPrompt(sessionID: sessionID, inboxID: prompt.id)
+      queued.removeAll { $0.id == prompt.id }
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    } catch {
+      errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
   }
 
@@ -554,6 +642,9 @@ struct PhoneSessionDetailView: View {
       for block in message.content ?? [] {
         parts.append("\(block.type):\(block.text?.count ?? 0):\(block.state?.status ?? ""):\(block.state?.content?.first?.text?.count ?? 0)")
       }
+    }
+    for prompt in queued {
+      parts.append("queued:\(prompt.id):\(prompt.prompt.count)")
     }
     return parts.joined(separator: "|")
   }
@@ -921,9 +1012,13 @@ struct PhoneSessionDetailView: View {
     async let latestTask = try? await api.session(id: sessionID)
     async let messagesTask = try? await api.messages(sessionID: sessionID, limit: 40)
     async let activeTask = try? await api.active()
+    async let inboxTask = try? await api.inbox(sessionID: sessionID)
     let latest = await latestTask
     let fetched = await messagesTask
     let active = await activeTask ?? []
+    if let items = await inboxTask {
+      queued = items.filter { $0.isUser && !$0.prompt.isEmpty }
+    }
     if let fetched { messages = fetched }
     guard let latest else { return }
     let current = snapshot
